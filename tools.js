@@ -21,9 +21,13 @@ const tool = (name, description, properties, required = []) => ({
   },
 })
 export const tools = [
-  tool('catalog', 'List actual DSH models, reasoning levels and permissions.', {
-    provider: string,
-  }),
+  tool(
+    'catalog',
+    'Read default (effective Bridge settings including permission), desktopDefault (DSH only), and available models, efforts and permissions.',
+    {
+      provider: string,
+    },
+  ),
   tool(
     'list',
     'List Bridge features and their session IDs. Optional absolute project directory.',
@@ -31,14 +35,14 @@ export const tools = [
   ),
   tool(
     'open',
-    'Create one desktop session per absolute cwd + stable feature key. Reopening returns existing settings. If mismatch is true, explicitly configure before sending. New sessions default to workspace-write. Only request full access on explicit user instruction.',
+    'Create one desktop session per absolute cwd + stable feature key. Reopening returns existing settings. If mismatch is true, explicitly configure before sending. By default pass ONLY cwd and feature. Omit provider, model, reasoningEffort and permission unless the user explicitly requests those overrides. The host applies saved panel defaults, with local confirmation for full access.',
     { ...identity, ...selection },
     ['cwd', 'feature'],
   ),
   tool(
     'configure',
-    'Change an idle Bridge session. Full access requires explicit user instruction and local confirmation.',
-    { sessionId: string, ...selection },
+    'Change an idle Bridge session only on explicit user request. Set useDefaults=true alone to apply the saved panel defaults. Never silently downgrade after a rejected full-access prompt.',
+    { sessionId: string, useDefaults: { type: 'boolean' }, ...selection },
     ['sessionId'],
   ),
   tool(
@@ -68,9 +72,11 @@ export function validate(name, args) {
     const p = schema.properties[k]
     if (
       !Object.hasOwn(schema.properties, k) ||
-      (p.type === 'string'
-        ? typeof v !== 'string' || !v.trim()
-        : !Number.isSafeInteger(v) || v < p.minimum || v > p.maximum) ||
+      (p.type === 'boolean'
+        ? typeof v !== 'boolean'
+        : p.type === 'string'
+          ? typeof v !== 'string' || !v.trim()
+          : !Number.isSafeInteger(v) || v < p.minimum || v > p.maximum) ||
       (p.enum && !p.enum.includes(v))
     )
       throw Error('Invalid ' + k)

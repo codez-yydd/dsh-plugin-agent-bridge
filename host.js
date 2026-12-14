@@ -16,6 +16,7 @@ import { validate } from './tools.js'
 export const name = 'dsh-agent-bridge'
 export const inject = [
   'sessionController',
+  'workspaceRegistry',
   'modelController',
   'permissionPresets',
   'llm',
@@ -111,7 +112,7 @@ export function relay(
   async function idle(sessionId) {
     const state = await sessions.state({ sessionId }, signal())
     if (state.running || state.queue?.length || state.pendingInput?.length)
-      throw Error('Session busy. Use dsh_wait.')
+      throw Error('Session busy. 会话正在运行或等待输入，请在任务结束后重试。')
     return state.cursor
   }
   async function configure(row, args, selection) {
@@ -150,11 +151,44 @@ export function relay(
     save()
     return { sessionId: row.sessionId, ...actual }
   }
+  function effective(c, preset = readDefaults()) {
+    const source = preset.model ? preset : c.default
+    return { ...source, permission: preset.permission ?? workspace }
+  }
+  const registry = ctx.workspaceRegistry
+  async function joinProject(row) {
+    if (registry.archivedSessionIds.includes(row.sessionId)) return
+    const owner = registry
+      .list()
+      .find((w) => w.sessionIds.includes(row.sessionId))
+    if (owner) return owner.id
+    const target = await registry.resolveByPath(row.cwd)
+    if (target) {
+      await target.attachSession(row.sessionId)
+      return target.id
+    }
+  }
+  // Only repair mappings created by this bridge. Never move a session already
+  // filed elsewhere or register a new project as a side effect.
+  async function restoreProjects() {
+    for (const row of rows) {
+      try {
+        await joinProject(row)
+      } catch (e) {
+        console.warn(
+          'dsh-plugin-agent-bridge: workspace repair skipped',
+          row.sessionId,
+          e.message,
+        )
+      }
+    }
+  }
   async function dispatch(name, a) {
     if (name === 'dsh_catalog') {
       const c = await ctx.modelController.catalog()
       return {
-        default: c.default,
+        default: effective(c),
+        desktopDefault: c.default,
         permissions: permissions
           .catalog()
           .options.map((o) => o.name ?? o.value),
@@ -192,11 +226,13 @@ export function relay(
       )
       if (existing) {
         const actual = settings(await resolve(existing.sessionId))
+        const workspaceId = await joinProject(existing)
         const mismatch = Object.keys(actual).some(
           (k) => a[k] !== undefined && a[k] !== actual[k],
         )
         return {
           sessionId: existing.sessionId,
+          workspaceId: workspaceId ?? null,
           reused: true,
           ready: existing.ready,
           ...actual,
@@ -206,7 +242,10 @@ export function relay(
       const c = await ctx.modelController.catalog()
       const preset = readDefaults()
       const selection = choose(c, a, preset.model ? preset : c.default)
-      const { sessionId } = await sessions.create({ cwd })
+      const target = await registry.resolveByPath(cwd)
+      const { sessionId } = await sessions.create(
+        target ? { workspaceId: target.id } : { cwd },
+      )
       const row = {
         sessionId,
         cwd,
@@ -224,6 +263,7 @@ export function relay(
             { permission: a.permission ?? preset.permission ?? workspace },
             selection,
           )),
+          workspaceId: target?.id ?? null,
           reused: false,
         }
       } catch (e) {
@@ -262,19 +302,33 @@ export function relay(
     }
     const agent = await resolve(sessionId)
     if (name === 'dsh_configure') {
+      if (a.useDefaults || !row.ready) {
+        if (
+          a.useDefaults &&
+          ['provider', 'model', 'reasoningEffort', 'permission'].some(
+            (k) => a[k] !== undefined,
+          )
+        )
+          throw Error('Use saved defaults or explicit settings, not both.')
+        const c = await ctx.modelController.catalog()
+        const preset = effective(c)
+        const selected = choose(c, a, preset)
+        await joinProject(row)
+        return configure(
+          row,
+          { permission: a.permission ?? preset.permission },
+          selected,
+        )
+      }
       const selection =
-        a.model || a.provider || a.reasoningEffort || !row.ready
+        a.model || a.provider || a.reasoningEffort
           ? choose(
               await ctx.modelController.catalog(),
               a,
               agent.model.current(),
             )
           : undefined
-      return configure(
-        row,
-        { permission: a.permission ?? (!row.ready ? workspace : undefined) },
-        selection,
-      )
+      return configure(row, { permission: a.permission }, selection)
     }
     if (!row.ready) throw Error('Configure this session first')
     const actual = settings(agent)
@@ -312,7 +366,7 @@ export function relay(
     save()
     return { sessionId, accepted: true, afterSeq, ...actual }
   }
-  let tail = Promise.resolve()
+  let tail = restoreProjects()
   return ({ name, args }) => {
     validate(name, args)
     if (name === 'dsh_wait' || name === 'dsh_catalog')

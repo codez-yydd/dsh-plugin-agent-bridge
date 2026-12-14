@@ -147,29 +147,34 @@ export function setup(ctx, choose) {
         try {
           const { action, kind, settings } = await request.json()
           if (action === 'status') {
-            const [codex, claude, catalog, online] = await Promise.all([
+            const [codex, claude, catalog, sessions] = await Promise.all([
               client('codex'),
               client('claude'),
               call('dsh_catalog'),
-              call('dsh_list').then(
-                () => true,
-                () => false,
-              ),
+              call('dsh_list'),
             ])
             return Response.json({
               codex,
               claude,
               desktop: hasDesktop(),
               catalog,
-              online,
+              sessions,
+              online: true,
               config,
               defaults: defaults(),
-              version: '0.2.2',
+              version: '0.2.3',
             })
           }
           if (busy) throw Error('正在处理，请稍后重试')
           busy = true
           try {
+            if (action === 'applyDefaults') {
+              const applied = await call('dsh_configure', {
+                sessionId: kind,
+                useDefaults: true,
+              })
+              return Response.json({ ok: true, applied })
+            }
             if (action === 'save') {
               const { provider, model, reasoningEffort, permission } = settings
               if (

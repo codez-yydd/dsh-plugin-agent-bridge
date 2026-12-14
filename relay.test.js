@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { realpathSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { relay } from './host.js'
@@ -13,6 +13,12 @@ function setup(t) {
   let permission = 'workspace-write'
   let model = { provider: 'mock', model: 'example', reasoningEffort: 'high' }
   const ctx = {
+    workspaceRegistry: {
+      archivedSessionIds: [],
+      list: () => stats.projects ?? [],
+      resolveByPath: async (path) =>
+        stats.projects?.find((w) => w.path === path),
+    },
     llm: { resolveCallConfig() {} },
     modelController: {
       catalog: () => ({
@@ -42,7 +48,10 @@ function setup(t) {
       },
     },
     sessionController: {
-      create: () => ({ sessionId: String(++stats.creates) }),
+      create: (args) => {
+        stats.createdWith = args
+        return { sessionId: String(++stats.creates) }
+      },
       rename() {},
       resolveAgent: () => ({
         agent: {
@@ -152,4 +161,78 @@ test('Full access in saved defaults still prompts for each new session', async (
   const open = start({ permission: 'danger-full-access' })
   await assert.rejects(open('open', feature), /Denied/)
   assert.equal((await open('open', feature)).ready, false)
+})
+test('Use matching workspaceId only, otherwise preserve the requested cwd', async (t) => {
+  const { call, feature, stats } = setup(t)
+  const cwd = realpathSync(feature.cwd)
+  stats.projects = [{ id: 'other', path: cwd + '-other', sessionIds: [] }]
+  assert.equal((await call('open', feature)).workspaceId, null)
+  assert.deepEqual(stats.createdWith, { cwd })
+  stats.projects.push({ id: 'exact', path: cwd, sessionIds: [] })
+  const created = await call('open', { ...feature, feature: 'new' })
+  assert.equal(created.workspaceId, 'exact')
+  assert.deepEqual(stats.createdWith, { workspaceId: 'exact' })
+})
+test('Restore an ungrouped legacy session without affecting already assigned sessions', async (t) => {
+  const { start, call, feature, stats } = setup(t)
+  const { sessionId } = await call('open', feature)
+  let count = 0
+  const project = {
+    id: 'project',
+    path: realpathSync(feature.cwd),
+    sessionIds: [],
+    attachSession(id) {
+      count++
+      this.sessionIds.push(id)
+    },
+  }
+  stats.projects = [project]
+  const next = start()
+  await next('list')
+  assert.deepEqual(project.sessionIds, [sessionId])
+  const reopened = await next('open', feature)
+  assert.equal(reopened.sessionId, sessionId)
+  assert.equal(count, 1)
+  assert.equal(stats.creates, 1)
+})
+test('Catalog and explicit apply use saved defaults without changing a busy session', async (t) => {
+  const { start, call, feature, stats } = setup(t)
+  const { sessionId } = await call('open', feature)
+  const preset = {
+    provider: 'mock',
+    model: 'example',
+    reasoningEffort: 'low',
+    permission: 'read-only',
+  }
+  const next = start(preset)
+  const catalog = await next('catalog')
+  assert.deepEqual(catalog.default, preset)
+  assert.equal(catalog.desktopDefault.reasoningEffort, 'high')
+  stats.busy = true
+  await assert.rejects(
+    next('configure', { sessionId, useDefaults: true }),
+    /busy/,
+  )
+  stats.busy = false
+  assert.equal((await next('open', feature)).permission, 'workspace-write')
+  assert.deepEqual(await next('configure', { sessionId, useDefaults: true }), {
+    sessionId,
+    ...preset,
+  })
+  await assert.rejects(
+    next('configure', {
+      sessionId,
+      useDefaults: true,
+      permission: 'workspace-write',
+    }),
+    /explicit/,
+  )
+})
+test('Retrying incomplete setup does not bypass full access confirmation', async (t) => {
+  const { start, feature } = setup(t)
+  const call = start({ permission: 'danger-full-access' })
+  await assert.rejects(call('open', feature), /Denied/)
+  const [{ sessionId }] = await call('list')
+  await assert.rejects(call('configure', { sessionId }), /Denied/)
+  assert.equal((await call('open', feature)).ready, false)
 })

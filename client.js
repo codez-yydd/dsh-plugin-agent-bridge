@@ -3,6 +3,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-plugin-agent-bridge',
   factory: (require) => {
     const { createElement: h, useEffect, useState } = require('react')
+    const uiVersion = '0.2.3'
     const checkPrompt =
       '使用 dsh-agent-bridge 检测 DSH 桌面连接，查询当前可用模型、思考等级和执行权限，暂时不要创建开发任务。'
     const muted = { fontSize: 12, opacity: 0.72, lineHeight: 1.6 }
@@ -56,18 +57,31 @@ window.__ModuleLoader__.load({
         [prefs, setPrefs] = useState(null),
         [busy, setBusy] = useState(false),
         [info, setInfo] = useState(''),
-        [manual, setManual] = useState(false)
+        [manual, setManual] = useState(false),
+        [session, setSession] = useState('')
       async function update(action = 'status', kind) {
         setBusy(true)
         setInfo('')
         try {
-          if (action !== 'status')
-            await request({ action, kind, settings: prefs })
+          const result =
+            action === 'status'
+              ? null
+              : await request({ action, kind, settings: prefs })
           const d = await request({ action: 'status' })
           setData(d)
           if (!prefs || action === 'save') setPrefs(d.defaults)
           setInfo(
             {
+              applyDefaults:
+                result?.applied &&
+                '已应用到原会话 · ' +
+                  [
+                    result.applied.model,
+                    result.applied.reasoningEffort,
+                    perms[result.applied.permission],
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
               connect: '已写入用户级配置，请在客户端开启新会话。',
               disconnect: '已移除该客户端的配置。',
               save: '已保存，仅影响新会话。',
@@ -192,6 +206,25 @@ window.__ModuleLoader__.load({
           busy ? '处理中…' : info,
         ),
         data &&
+          data.version !== uiVersion &&
+          h(
+            'div',
+            {
+              role: 'alert',
+              style: {
+                padding: 12,
+                background: 'rgba(224,145,35,.14)',
+                borderRadius: 8,
+              },
+            },
+            '界面 v' +
+              uiVersion +
+              ' 与后台 v' +
+              data.version +
+              ' 不一致。请等任务结束后按 ⌘Q 完全退出 DSH，再重新打开。',
+          ),
+        data &&
+          data.version === uiVersion &&
           prefs &&
           h(
             'div',
@@ -348,9 +381,9 @@ window.__ModuleLoader__.load({
                 { style: muted },
                 !prefs.provider
                   ? [
-                      data.catalog.default.provider,
-                      data.catalog.default.model,
-                      data.catalog.default.reasoningEffort,
+                      data.catalog.desktopDefault.provider,
+                      data.catalog.desktopDefault.model,
+                      data.catalog.desktopDefault.reasoningEffort,
                     ]
                       .filter(Boolean)
                       .join(' · ')
@@ -358,6 +391,43 @@ window.__ModuleLoader__.load({
               ),
               button('保存设置', () => update('save'), true),
             ),
+            data.sessions?.length > 0 &&
+              h(
+                'div',
+                { style: { borderTop: '1px solid #8884', paddingTop: 14 } },
+                h('strong', null, '已有会话'),
+                h(
+                  'div',
+                  { style: muted },
+                  '只应用已保存的默认设置。任务运行时不会切换，完全访问仍需确认。',
+                ),
+                h(
+                  'div',
+                  { style: row },
+                  h(
+                    'select',
+                    {
+                      style: { ...control, flex: 1, minWidth: 0 },
+                      value: session,
+                      disabled: busy,
+                      onChange: (e) => setSession(e.target.value),
+                    },
+                    h('option', { value: '' }, '选择会话…'),
+                    data.sessions.map((r) =>
+                      h(
+                        'option',
+                        { key: r.sessionId, value: r.sessionId },
+                        r.feature + ' · ' + r.cwd,
+                      ),
+                    ),
+                  ),
+                  session &&
+                    button('应用已保存设置', () =>
+                      update('applyDefaults', session),
+                    ),
+                ),
+                h('div', { style: muted }, busy ? '处理中…' : info),
+              ),
           ),
       )
     }
