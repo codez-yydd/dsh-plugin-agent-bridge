@@ -14,7 +14,7 @@ async function respond({ id, method, params }) {
         ? params.protocolVersion
         : supported[1],
       capabilities: { tools: {} },
-      serverInfo: { name: 'dsh-plugin-agent-bridge', version: '0.2.1' },
+      serverInfo: { name: 'dsh-plugin-agent-bridge', version: '0.2.2' },
     }
   } else if (method === 'tools/list') result = { tools }
   else if (method === 'tools/call') {

@@ -197,14 +197,34 @@ window.__ModuleLoader__.load({
             'div',
             null,
             client('codex', 'Codex'),
-            data.codex === 'configured' &&
+            client(
+              'claude',
+              data.desktop ? 'Claude Desktop' : 'Claude Code CLI',
+            ),
+            data.desktop &&
+              h(
+                'div',
+                { style: muted },
+                '仅适用于 Claude 桌面版的 Code 模式。接入和断开会同步影响共用 ~/.claude.json 的 Claude Code CLI。',
+              ),
+            (data.codex === 'configured' || data.claude === 'configured') &&
               h(
                 'div',
                 { style: { marginBottom: 18 } },
                 h(
                   'div',
                   { style: row },
-                  '在 Codex 新开一个会话，直接发送下方内容。',
+                  '在 ' +
+                    [
+                      data.codex === 'configured' && 'Codex',
+                      data.claude === 'configured' &&
+                        (data.desktop
+                          ? 'Claude Desktop 的 Code 模式'
+                          : 'Claude Code CLI'),
+                    ]
+                      .filter(Boolean)
+                      .join(' 或 ') +
+                    ' 新开会话，发送下方内容。',
                   button('复制检测提示词', async () => {
                     try {
                       await navigator.clipboard.writeText(checkPrompt)
@@ -226,7 +246,7 @@ window.__ModuleLoader__.load({
                   checkPrompt,
                 ),
               ),
-            client('claude', 'Claude Code'),
+
             h(
               'div',
               { style: muted },

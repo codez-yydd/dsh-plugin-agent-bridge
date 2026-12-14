@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-agent-bridge",
-  "version": "0.2.1",
-  "description": "dsh-plugin-agent-bridge · 在 DSH 桌面会话中接收 Codex 等 MCP 客户端的任务",
+  "version": "0.2.2",
+  "description": "dsh-plugin-agent-bridge · 从 Codex 和 Claude Desktop 的 Code 模式向 DSH 桌面会话派发任务",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/codez-yydd/dsh-plugin-agent-bridge.git"
@@ -42,7 +42,8 @@
     "setup.js",
     "socket.js",
     "tools.js",
-    "USAGE.md"
+    "USAGE.md",
+    "claude-desktop.js"
   ],
   "publishConfig": {
     "access": "public",

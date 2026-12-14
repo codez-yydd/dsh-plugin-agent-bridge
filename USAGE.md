@@ -2,13 +2,19 @@
 
 ## 验证连接
 
-点击「接入 Codex」后，新开一个 Codex 会话，直接发送以下内容。
+点击「接入 Codex」或「接入 Claude Desktop」后，在对应客户端新开会话（Claude 桌面版请选择 Code 模式），直接发送以下内容。
 
 > 使用 dsh-agent-bridge 检测 DSH 桌面连接，查询当前可用模型、思考等级和执行权限，暂时不要创建开发任务。
 
 确认模型和权限后，再按下面的示例创建开发任务。
 
-## 直接对 Codex 说
+## 接入 Claude Desktop
+
+在 macOS 上，插件检测 /Applications 或 ~/Applications 中的 Claude.app。检测到桌面版时使用「接入 Claude Desktop」，无需安装 CLI。桌面版 Code 模式与默认 Claude Code CLI 共用 ~/.claude.json 中的 mcpServers.dsh-agent-bridge，因此仅显示一个入口。断开时只移除匹配本插件当前启动配置的条目。已有同名配置不匹配时请先核对，不会自动覆盖。不会修改普通聊天的 claude_desktop_config.json。
+
+只装 CLI 时仍通过 claude mcp 命令接入。自定义配置目录请手动核对。
+
+## 开发任务示例
 
 > 用 dsh-agent-bridge 在当前项目新建功能「导航栏搜索」，用桌面默认模型，工作区写入。先确认设置，再让 DSH 实现。你审查差异，需要返工就在原会话继续。不要调用 dsh headless。
 
@@ -51,7 +57,7 @@ node cli.js help
 ## 接入和排查
 
 - 安装只需 DSH 桌面端。也可把检出的仓库绝对路径粘贴进「添加插件」。无需运行安装脚本。若提示重新加载，等当前任务完成后再操作。
-- 「检测连接」会查询当前 DSH 的模型目录，检测本地套接字以及 Codex、Claude Code 的用户级 MCP 配置。已配置表示命令与当前插件路径一致。未检测到 CLI 时可复制 JSON 手动配置。Claude Code 接入尚未在真实客户端验证。
+- 「检测连接」会查询当前 DSH 的模型目录，检测本地套接字以及 Codex、Claude Code 的用户级 MCP 配置。已配置表示命令与当前插件路径一致。未检测到 CLI 时可复制 JSON 手动配置。已在 Claude Desktop 的 Code 模式验证目录查询，独立 CLI 尚未实测。
 - 如果已存在同名但路径不同的配置，面板不会覆盖它。请先核对来源。升级或卸载前请先断开已配置的客户端，避免保留旧版本路径。DSH 必须保持运行才能派发任务。
 - 默认跟随 DSH 模型。手动选择供应商后显示该供应商的模型和可用思考等级。完全访问每个新会话仍需本机确认。使用模型可能产生费用。
 - GitHub 版本和本地路径版本请只安装一种。命令行辅助工具需 Node.js 20+。开发测试可运行 npm test。
@@ -64,5 +70,7 @@ node cli.js help
 codex mcp remove dsh-agent-bridge
 claude mcp remove --scope user dsh-agent-bridge
 ```
+
+没有 CLI 且已卸载插件时，可先重新安装同版本并断开，或在备份 ~/.claude.json 后只删除 mcpServers 下的 dsh-agent-bridge 项。
 
 卸载不删除 DSH 原有会话和本地功能映射。

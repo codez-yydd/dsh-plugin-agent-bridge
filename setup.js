@@ -1,3 +1,4 @@
+import { desktopClient, hasDesktop } from './claude-desktop.js'
 import {
   accessSync,
   constants,
@@ -65,6 +66,7 @@ export function defaults() {
   }
 }
 async function client(kind, action = 'status') {
+  if (kind === 'claude' && hasDesktop()) return desktopClient(command, action)
   const codex = kind === 'codex'
   const bin = find(
     kind,
@@ -157,11 +159,12 @@ export function setup(ctx, choose) {
             return Response.json({
               codex,
               claude,
+              desktop: hasDesktop(),
               catalog,
               online,
               config,
               defaults: defaults(),
-              version: '0.2.1',
+              version: '0.2.2',
             })
           }
           if (busy) throw Error('正在处理，请稍后重试')
