@@ -28,7 +28,7 @@ export function serve(handler) {
   })
   server.on('error', (err) => {
     if (err.code !== 'EADDRINUSE')
-      return console.error('Agent Bridge:', err.message)
+      return console.error('dsh-plugin-agent-bridge:', err.message)
     const probe = net.connect(path, () => probe.end())
     probe.on('error', (e) => {
       if (e.code === 'ECONNREFUSED') {

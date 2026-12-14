@@ -1,8 +1,11 @@
 {
   "name": "dsh-plugin-agent-bridge",
-  "version": "0.2.0",
-  "description": "Agent Bridge · 在 DSH 桌面会话中接收 Codex 等 MCP 客户端的任务",
-  "repository": "github:codez-yydd/dsh-plugin-agent-bridge",
+  "version": "0.2.1",
+  "description": "dsh-plugin-agent-bridge · 在 DSH 桌面会话中接收 Codex 等 MCP 客户端的任务",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codez-yydd/dsh-plugin-agent-bridge.git"
+  },
   "type": "module",
   "main": "./host.js",
   "exports": {
@@ -12,10 +15,37 @@
     "./icon": "./icon.svg"
   },
   "license": "MIT",
-  "engines": {"node": ">=20"},
-  "scripts": {"test": "node --test"},
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
   "dsh": {
-    "bundle": {"patch": "./bridge.yml"},
-    "client": {"inject": ["@deepseek-ai/dsh-client-ui-slots"], "platform": "web"}
+    "bundle": {
+      "patch": "./bridge.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "platform": "web"
+    }
+  },
+  "files": [
+    "bridge.yml",
+    "cli.js",
+    "client.js",
+    "host.js",
+    "icon.svg",
+    "mcp.js",
+    "setup.js",
+    "socket.js",
+    "tools.js",
+    "USAGE.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

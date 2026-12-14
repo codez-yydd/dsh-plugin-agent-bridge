@@ -161,7 +161,7 @@ export function setup(ctx, choose) {
               online,
               config,
               defaults: defaults(),
-              version: '0.2.0',
+              version: '0.2.1',
             })
           }
           if (busy) throw Error('正在处理，请稍后重试')

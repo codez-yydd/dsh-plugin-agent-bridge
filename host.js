@@ -29,7 +29,7 @@ async function confirmFull(row) {
   if (process.platform !== 'darwin')
     throw Error('Full access confirmation requires macOS')
   const script =
-    'on run argv\ndisplay dialog (item 1 of argv) with title "Agent Bridge" buttons {"取消", "允许完全访问"} default button 1 cancel button 1 with icon caution giving up after 35\nif gave up of result then error number -128\nend run'
+    'on run argv\ndisplay dialog (item 1 of argv) with title "dsh-plugin-agent-bridge" buttons {"取消", "允许完全访问"} default button 1 cancel button 1 with icon caution giving up after 35\nif gave up of result then error number -128\nend run'
   try {
     await promisify(execFile)(
       '/usr/bin/osascript',

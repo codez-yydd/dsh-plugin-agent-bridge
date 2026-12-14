@@ -3,6 +3,8 @@ window.__ModuleLoader__.load({
   id: 'dsh-plugin-agent-bridge',
   factory: (require) => {
     const { createElement: h, useEffect, useState } = require('react')
+    const checkPrompt =
+      '使用 dsh-agent-bridge 检测 DSH 桌面连接，查询当前可用模型、思考等级和执行权限，暂时不要创建开发任务。'
     const muted = { fontSize: 12, opacity: 0.72, lineHeight: 1.6 }
     const row = {
       display: 'flex',
@@ -170,7 +172,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             null,
-            h('strong', { style: { fontSize: 17 } }, 'Agent Bridge'),
+            h('strong', { style: { fontSize: 17 } }, 'dsh-plugin-agent-bridge'),
             h(
               'div',
               { style: muted },
@@ -195,6 +197,35 @@ window.__ModuleLoader__.load({
             'div',
             null,
             client('codex', 'Codex'),
+            data.codex === 'configured' &&
+              h(
+                'div',
+                { style: { marginBottom: 18 } },
+                h(
+                  'div',
+                  { style: row },
+                  '在 Codex 新开一个会话，直接发送下方内容。',
+                  button('复制检测提示词', async () => {
+                    try {
+                      await navigator.clipboard.writeText(checkPrompt)
+                      setInfo('检测提示词已复制。')
+                    } catch {
+                      setInfo('请手动复制下方提示词。')
+                    }
+                  }),
+                ),
+                h(
+                  'div',
+                  {
+                    style: {
+                      ...muted,
+                      userSelect: 'text',
+                      overflowWrap: 'anywhere',
+                    },
+                  },
+                  checkPrompt,
+                ),
+              ),
             client('claude', 'Claude Code'),
             h(
               'div',
