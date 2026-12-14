@@ -7,7 +7,7 @@ import { relay } from './host.js'
 import { validate } from './tools.js'
 
 function setup(t) {
-  const cwd = mkdtempSync(join(tmpdir(), 'agentrelay-'))
+  const cwd = mkdtempSync(join(tmpdir(), 'dsh-agent-bridge-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const stats = { creates: 0, prompts: 0, busy: false }
   let permission = 'workspace-write'
@@ -61,10 +61,15 @@ function setup(t) {
       },
     },
   }
-  function start() {
-    const handle = relay(ctx, cwd, async () => {
-      throw Error('Denied')
-    })
+  function start(preset = {}) {
+    const handle = relay(
+      ctx,
+      cwd,
+      async () => {
+        throw Error('Denied')
+      },
+      () => preset,
+    )
     return async (method, args = {}) => handle({ name: 'dsh_' + method, args })
   }
   return { start, call: start(), feature: { cwd, feature: 'sample' }, stats }
@@ -119,4 +124,32 @@ test('Reject extra settings and unknown sessions', async (t) => {
   assert.throws(() => validate('dsh_list', { approval: 'never' }))
   const { call } = setup(t)
   await assert.rejects(call('wait', { sessionId: 'foreign' }), /Unknown/)
+})
+test('Saved settings apply to new features only. Explicit settings win.', async (t) => {
+  const { start, feature } = setup(t)
+  const low = start({
+    permission: 'read-only',
+    provider: 'mock',
+    model: 'example',
+    reasoningEffort: 'low',
+  })
+  const a = await low('open', feature)
+  assert.equal(a.permission, 'read-only')
+  assert.equal(a.reasoningEffort, 'low')
+  const b = await start({ permission: 'workspace-write' })('open', feature)
+  assert.equal(b.permission, 'read-only')
+  const c = await low('open', {
+    ...feature,
+    feature: 'second',
+    permission: 'workspace-write',
+    reasoningEffort: 'high',
+  })
+  assert.equal(c.permission, 'workspace-write')
+  assert.equal(c.reasoningEffort, 'high')
+})
+test('Full access in saved defaults still prompts for each new session', async (t) => {
+  const { start, feature } = setup(t)
+  const open = start({ permission: 'danger-full-access' })
+  await assert.rejects(open('open', feature), /Denied/)
+  assert.equal((await open('open', feature)).ready, false)
 })

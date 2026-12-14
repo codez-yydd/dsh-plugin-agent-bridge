@@ -14,7 +14,7 @@ async function respond({ id, method, params }) {
         ? params.protocolVersion
         : supported[1],
       capabilities: { tools: {} },
-      serverInfo: { name: 'AgentRelay', version: '0.1.0' },
+      serverInfo: { name: 'Agent Bridge', version: '0.2.0' },
     }
   } else if (method === 'tools/list') result = { tools }
   else if (method === 'tools/call') {

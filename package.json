@@ -1,11 +1,21 @@
 {
-  "name": "agentrelay-dsh-host",
-  "version": "0.1.0",
-  "private": true,
+  "name": "dsh-plugin-agent-bridge",
+  "version": "0.2.0",
+  "description": "Agent Bridge · 在 DSH 桌面会话中接收 Codex 等 MCP 客户端的任务",
+  "repository": "github:codez-yydd/dsh-plugin-agent-bridge",
   "type": "module",
-  "main": "host.js",
+  "main": "./host.js",
+  "exports": {
+    ".": "./host.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./icon": "./icon.svg"
+  },
   "license": "MIT",
   "engines": {"node": ">=20"},
   "scripts": {"test": "node --test"},
-  "dsh": {"bundle": {"patch": "./agentrelay.yml"}}
+  "dsh": {
+    "bundle": {"patch": "./bridge.yml"},
+    "client": {"inject": ["@deepseek-ai/dsh-client-ui-slots"], "platform": "web"}
+  }
 }

@@ -1,0 +1,208 @@
+import {
+  accessSync,
+  constants,
+  readFileSync,
+  writeFileSync,
+  renameSync,
+} from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join, isAbsolute } from 'node:path'
+import { homedir } from 'node:os'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { home, call } from './socket.js'
+
+const run = promisify(execFile)
+const id = 'dsh-agent-bridge'
+const script = fileURLToPath(new URL('./mcp.js', import.meta.url))
+const file = join(home, 'defaults.json')
+const bins = [
+  '/opt/homebrew/bin',
+  '/usr/local/bin',
+  join(homedir(), '.local/bin'),
+  ...(process.env.PATH ?? '').split(':').filter(isAbsolute),
+]
+function find(binary, paths = []) {
+  return [...paths, ...bins.map((p) => join(p, binary))].find((p) => {
+    try {
+      accessSync(p, constants.X_OK)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+const node = find('node', [
+  ...(process.resourcesPath
+    ? [
+        join(
+          process.resourcesPath,
+          'runtime/primary-runtime/dependencies/node/bin/node',
+        ),
+      ]
+    : []),
+  '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node',
+  ...(process.execPath.endsWith('/node') ? [process.execPath] : []),
+])
+const command = {
+  command: node,
+  args: [script],
+  ...(process.env.DSH_HOME ? { env: { DSH_HOME: process.env.DSH_HOME } } : {}),
+}
+const config = { mcpServers: { [id]: command } }
+const options = {
+  timeout: 12000,
+  cwd: homedir(),
+  env: { ...process.env, PATH: [...bins, '/usr/bin', '/bin'].join(':') },
+}
+
+export function defaults() {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch (e) {
+    if (e.code === 'ENOENT') return { permission: 'workspace-write' }
+    throw e
+  }
+}
+async function client(kind, action = 'status') {
+  const codex = kind === 'codex'
+  const bin = find(
+    kind,
+    codex
+      ? [
+          '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+        ]
+      : [],
+  )
+  if (!bin) return 'missing'
+  let state
+  try {
+    const { stdout } = await run(
+      bin,
+      ['mcp', 'get', id, ...(codex ? ['--json'] : [])],
+      options,
+    )
+    if (codex) {
+      const c = JSON.parse(stdout)
+      state =
+        c.transport?.args?.[0] === script &&
+        c.transport.command === node &&
+        c.enabled
+          ? 'configured'
+          : 'conflict'
+    } else
+      state =
+        stdout.includes(script) && /user/i.test(stdout)
+          ? 'configured'
+          : 'conflict'
+  } catch (e) {
+    state = /no mcp server|not found|does not exist/i.test(
+      e.stderr + ' ' + e.stdout,
+    )
+      ? 'absent'
+      : 'unknown'
+  }
+  if (action === 'status') return state
+  if (!node) throw Error('找不到 Node.js 运行环境')
+  const add = action === 'connect'
+  if (state !== (add ? 'absent' : 'configured'))
+    throw Error('配置状态已变化，未覆盖已有设置。请重新检测。')
+  const env = command.env ? ['--env', 'DSH_HOME=' + command.env.DSH_HOME] : []
+  const args = codex
+    ? add
+      ? ['add', id, ...env, '--', node, script]
+      : ['remove', id]
+    : add
+      ? [
+          'add-json',
+          '--scope',
+          'user',
+          id,
+          JSON.stringify({ type: 'stdio', ...command }),
+        ]
+      : ['remove', '--scope', 'user', id]
+  try {
+    await run(bin, ['mcp', ...args], options)
+  } catch {
+    throw Error('客户端配置命令失败，请检查 CLI 或复制 MCP 配置。')
+  }
+  if ((await client(kind)) !== (add ? 'configured' : 'absent'))
+    throw Error('执行后未通过配置核验，请重新检测。')
+}
+export function setup(ctx, choose) {
+  let busy = false
+  ctx.effect(() =>
+    ctx.connection.fetch.register({
+      path: '/api/agentBridge/settings',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch(request) {
+        if (
+          request.headers.get('content-type')?.split(';')[0] !==
+          'application/json'
+        )
+          return new Response(null, { status: 415 })
+        try {
+          const { action, kind, settings } = await request.json()
+          if (action === 'status') {
+            const [codex, claude, catalog, online] = await Promise.all([
+              client('codex'),
+              client('claude'),
+              call('dsh_catalog'),
+              call('dsh_list').then(
+                () => true,
+                () => false,
+              ),
+            ])
+            return Response.json({
+              codex,
+              claude,
+              catalog,
+              online,
+              config,
+              defaults: defaults(),
+              version: '0.2.0',
+            })
+          }
+          if (busy) throw Error('正在处理，请稍后重试')
+          busy = true
+          try {
+            if (action === 'save') {
+              const { provider, model, reasoningEffort, permission } = settings
+              if (
+                ![
+                  'read-only',
+                  'workspace-write',
+                  'danger-full-access',
+                ].includes(permission)
+              )
+                throw Error('权限无效')
+              const selected = { permission }
+              if (provider || model) {
+                const c = await ctx.modelController.catalog()
+                Object.assign(
+                  selected,
+                  choose(c, { provider, model, reasoningEffort }, c.default),
+                )
+              }
+              writeFileSync(file + '.tmp', JSON.stringify(selected), {
+                mode: 0o600,
+              })
+              renameSync(file + '.tmp', file)
+            } else if (
+              ['connect', 'disconnect'].includes(action) &&
+              ['codex', 'claude'].includes(kind)
+            )
+              await client(kind, action)
+            else throw Error('操作无效')
+            return Response.json({ ok: true })
+          } finally {
+            busy = false
+          }
+        } catch (e) {
+          return Response.json({ error: e.message }, { status: 400 })
+        }
+      },
+    }),
+  )
+}

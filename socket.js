@@ -4,9 +4,9 @@ import net from 'node:net'
 import { mkdirSync, chmodSync, unlinkSync } from 'node:fs'
 export const home = join(
   process.env.DSH_HOME || join(homedir(), '.dsh'),
-  'agentrelay',
+  'dsh-agent-bridge',
 )
-const path = join(home, 'agentrelay.sock')
+const path = join(home, 'dsh-agent-bridge.sock')
 export function serve(handler) {
   mkdirSync(home, { recursive: true, mode: 0o700 })
   chmodSync(home, 0o700)
@@ -28,7 +28,7 @@ export function serve(handler) {
   })
   server.on('error', (err) => {
     if (err.code !== 'EADDRINUSE')
-      return console.error('AgentRelay:', err.message)
+      return console.error('Agent Bridge:', err.message)
     const probe = net.connect(path, () => probe.end())
     probe.on('error', (e) => {
       if (e.code === 'ECONNREFUSED') {

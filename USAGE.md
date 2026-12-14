@@ -1,0 +1,58 @@
+## 直接对 Codex 说
+
+> 用 dsh-agent-bridge 在当前项目新建功能「导航栏搜索」，用桌面默认模型，工作区写入。先确认设置，再让 DSH 实现。你审查差异，需要返工就在原会话继续。不要调用 dsh headless。
+
+> 继续「导航栏搜索」，先查可选思考等级，切换到 high，修复键盘操作问题。不要创建新会话。
+
+同一真实目录和完全相同的功能名对应同一个会话。要开新批次，可在名称末尾加批次号。只管理由本插件创建的会话。旧的手动会话不会被自动接管。
+
+## 工具调用
+
+| 工具 | 用法 |
+| --- | --- |
+| dsh_catalog | 查询默认模型、供应商、模型支持的思考等级和权限。可按 provider 筛选 |
+| dsh_list | 列出本地功能映射，可用 cwd 限定项目 |
+| dsh_open | 提供绝对路径 cwd 和 feature。可指定 provider、model、reasoningEffort、permission。已有会话返回实际配置，mismatch 为 true 时先处理差异 |
+| dsh_configure | 指定 sessionId 修改空闲会话配置。设置失败时检查 ready 并重新配置 |
+| dsh_send | 提供 sessionId、每个任务唯一的 requestId 和 text。保存回执 afterSeq |
+| dsh_wait | 传入 sessionId 和原始 afterSeq，seconds 可设 1 至 40 秒。timeout 时继续等，input-required 时回桌面处理 |
+
+只返回最近一条助手消息的文本，最多末尾 24000 个字符。idle 只代表空闲，仍需核对回答与实际改动。重复的 requestId 不会自动重发。如果 accepted 为 false 或连接中断，先在桌面确认任务是否已收到。确认未收到后再用新 ID 派发。
+
+## 命令行排查
+
+CLI 与 MCP 共用同一个桌面进程。命令接收 JSON，传入 - 可从标准输入读取。下例仅创建或查看会话，不发送模型请求。
+
+```sh
+node cli.js catalog
+node cli.js open '{"cwd":"/absolute/path/to/project","feature":"Search 01","permission":"read-only"}'
+node cli.js list
+node cli.js help
+```
+
+## 权限和本地数据
+
+- 默认 workspace-write。可选 read-only。实际权限由 DSH 本机预设定义。普通审批在 DSH 桌面完成。
+- danger-full-access 允许访问工作区外的文件并关闭常规执行审批。仅在用户明确要求时使用。首次提权须通过 macOS 本机对话框确认，授权会持续到切换权限。完成后请用 dsh_configure 降回 workspace-write。
+- 通信使用 Unix 套接字，不开放 TCP 端口。默认目录 ~/.dsh/dsh-agent-bridge 权限为 0700，features.json 记录项目路径、功能名、会话 ID、授权状态和请求摘要。不要提交该文件。同一系统账号下的其他进程也能访问套接字，仅在可信本机和可信客户端中使用。
+- 模型请求、会话内容及工具执行由 DSH 和相关模型供应商处理。DSH 插件使用版本相关的 Host API，升级前请验证兼容性。支持单一桌面 Host。
+- 其他客户端、其他执行端、多项目并发调度和自动性能统计均未纳入本版。
+
+## 接入和排查
+
+- 安装只需 DSH 桌面端。也可把检出的仓库绝对路径粘贴进「添加插件」。无需运行安装脚本。若提示重新加载，等当前任务完成后再操作。
+- 「检测连接」会查询当前 DSH 的模型目录，检测本地套接字以及 Codex、Claude Code 的用户级 MCP 配置。已配置表示命令与当前插件路径一致。未检测到 CLI 时可复制 JSON 手动配置。Claude Code 接入尚未在真实客户端验证。
+- 如果已存在同名但路径不同的配置，面板不会覆盖它。请先核对来源。升级或卸载前请先断开已配置的客户端，避免保留旧版本路径。DSH 必须保持运行才能派发任务。
+- 默认跟随 DSH 模型。手动选择供应商后显示该供应商的模型和可用思考等级。完全访问每个新会话仍需本机确认。使用模型可能产生费用。
+- GitHub 版本和本地路径版本请只安装一种。命令行辅助工具需 Node.js 20+。开发测试可运行 npm test。
+
+## 卸载
+
+在插件面板依次断开已配置的客户端，再在 DSH 详情页点击「卸载」。若已经卸载插件，可用以下命令清理对应客户端。只有曾经接入过的客户端需要清理。
+
+```sh
+codex mcp remove dsh-agent-bridge
+claude mcp remove --scope user dsh-agent-bridge
+```
+
+卸载不删除 DSH 原有会话和本地功能映射。

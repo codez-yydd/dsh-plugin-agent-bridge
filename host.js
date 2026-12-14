@@ -1,3 +1,4 @@
+import { defaults, setup } from './setup.js'
 import {
   readFileSync,
   writeFileSync,
@@ -12,12 +13,13 @@ import { createHash } from 'node:crypto'
 import { home, serve } from './socket.js'
 import { validate } from './tools.js'
 
-export const name = 'agentrelay-desktop'
+export const name = 'dsh-agent-bridge'
 export const inject = [
   'sessionController',
   'modelController',
   'permissionPresets',
   'llm',
+  'connection',
 ]
 const full = 'danger-full-access'
 const workspace = 'workspace-write'
@@ -27,7 +29,7 @@ async function confirmFull(row) {
   if (process.platform !== 'darwin')
     throw Error('Full access confirmation requires macOS')
   const script =
-    'on run argv\ndisplay dialog (item 1 of argv) with title "AgentRelay" buttons {"取消", "允许完全访问"} default button 1 cancel button 1 with icon caution giving up after 35\nif gave up of result then error number -128\nend run'
+    'on run argv\ndisplay dialog (item 1 of argv) with title "Agent Bridge" buttons {"取消", "允许完全访问"} default button 1 cancel button 1 with icon caution giving up after 35\nif gave up of result then error number -128\nend run'
   try {
     await promisify(execFile)(
       '/usr/bin/osascript',
@@ -71,7 +73,12 @@ export function choose(catalog, args, current) {
     : { provider, model }
 }
 
-export function relay(ctx, dir, confirm = confirmFull) {
+export function relay(
+  ctx,
+  dir,
+  confirm = confirmFull,
+  readDefaults = defaults,
+) {
   const sessions = ctx.sessionController,
     permissions = ctx.permissionPresets
   const file = join(dir, 'features.json')
@@ -197,7 +204,8 @@ export function relay(ctx, dir, confirm = confirmFull) {
         }
       }
       const c = await ctx.modelController.catalog()
-      const selection = choose(c, a, c.default)
+      const preset = readDefaults()
+      const selection = choose(c, a, preset.model ? preset : c.default)
       const { sessionId } = await sessions.create({ cwd })
       const row = {
         sessionId,
@@ -213,7 +221,7 @@ export function relay(ctx, dir, confirm = confirmFull) {
         return {
           ...(await configure(
             row,
-            { permission: a.permission ?? workspace },
+            { permission: a.permission ?? preset.permission ?? workspace },
             selection,
           )),
           reused: false,
@@ -223,7 +231,7 @@ export function relay(ctx, dir, confirm = confirmFull) {
       }
     }
     const row = rows.find((r) => r.sessionId === a.sessionId)
-    if (!row) throw Error('Unknown Relay session')
+    if (!row) throw Error('Unknown Bridge session')
     const { sessionId } = row
     if (name === 'dsh_wait') {
       const { state, reason, output } = await sessions.wait(
@@ -316,4 +324,5 @@ export function relay(ctx, dir, confirm = confirmFull) {
 }
 export function apply(ctx) {
   ctx.effect(() => serve(relay(ctx, home)))
+  setup(ctx, choose)
 }

@@ -26,7 +26,7 @@ export const tools = [
   }),
   tool(
     'list',
-    'List Relay features and their session IDs. Optional absolute project directory.',
+    'List Bridge features and their session IDs. Optional absolute project directory.',
     { cwd: string },
   ),
   tool(
@@ -37,13 +37,13 @@ export const tools = [
   ),
   tool(
     'configure',
-    'Change an idle Relay session. Full access requires explicit user instruction and local confirmation.',
+    'Change an idle Bridge session. Full access requires explicit user instruction and local confirmation.',
     { sessionId: string, ...selection },
     ['sessionId'],
   ),
   tool(
     'send',
-    'Submit once to an idle Relay session. Use a unique stable requestId per task. Retain afterSeq for wait. Never resend on timeout.',
+    'Submit once to an idle Bridge session. Use a unique stable requestId per task. Retain afterSeq for wait. Never resend on timeout.',
     { sessionId: string, requestId: string, text: string },
     ['sessionId', 'requestId', 'text'],
   ),
