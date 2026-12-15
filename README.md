@@ -13,8 +13,8 @@
 
 Claude Desktop 无需另装 CLI。插件写入 ~/.claude.json，与默认 Claude Code CLI 共用这一项。普通聊天模式未验证。
 
-新会话按项目真实目录归入已注册的 DSH 工作区。默认使用面板保存的配置。旧会话可在空闲后从「已有会话」中选中并点击「应用已保存设置」。完全访问仍需本机确认。
+新会话按项目真实目录归入已注册的 DSH 工作区。默认使用面板保存的配置。旧会话可在空闲后从「已有会话」中选中并点击「应用已保存设置」。完全访问仅在 macOS 上提供，需本机确认。
 
-**更新**　等任务结束后更新插件，再按 ⌘Q 完全退出并重开 DSH。核对设置面板版本，随后新开客户端会话刷新工具说明。[升级步骤](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md#升级)
+**更新**　等任务结束后更新插件，再完全退出并重开 DSH（Windows 请从托盘退出，macOS 按 ⌘Q）。核对设置面板版本，随后新开客户端会话刷新工具说明。[升级步骤](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md#升级)
 
-适配 macOS、DSH 0.3.0-rc.2。接入会写入用户级 MCP 配置。卸载前请先在面板断开客户端。[使用说明与权限](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md)
+适配 macOS 和 Windows。macOS 使用 DSH 0.3.0-rc.2 验证，Windows 已测试本地通信和配置读写，桌面端完整流程待验证。接入会写入用户级 MCP 配置。卸载前请先在面板断开客户端。[使用说明与权限](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md)

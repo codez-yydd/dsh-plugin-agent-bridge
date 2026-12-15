@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import net from 'node:net'
@@ -6,10 +7,15 @@ export const home = join(
   process.env.DSH_HOME || join(homedir(), '.dsh'),
   'dsh-agent-bridge',
 )
-const path = join(home, 'dsh-agent-bridge.sock')
+const windows = process.platform === 'win32'
+// Node uses named pipes for IPC on Windows. Keep separate DSH profiles isolated.
+const path = windows
+  ? '\\\\.\\pipe\\dsh-agent-bridge-' +
+    createHash('sha256').update(home.toLowerCase()).digest('hex')
+  : join(home, 'dsh-agent-bridge.sock')
 export function serve(handler) {
   mkdirSync(home, { recursive: true, mode: 0o700 })
-  chmodSync(home, 0o700)
+  if (!windows) chmodSync(home, 0o700)
   const server = net.createServer((socket) => {
     socket.setTimeout(55000, () => socket.destroy())
     socket.on('error', () => socket.destroy())
@@ -27,7 +33,7 @@ export function serve(handler) {
     })
   })
   server.on('error', (err) => {
-    if (err.code !== 'EADDRINUSE')
+    if (windows || err.code !== 'EADDRINUSE')
       return console.error('dsh-plugin-agent-bridge:', err.message)
     const probe = net.connect(path, () => probe.end())
     probe.on('error', (e) => {

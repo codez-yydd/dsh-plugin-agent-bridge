@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-plugin-agent-bridge',
   factory: (require) => {
     const { createElement: h, useEffect, useState } = require('react')
-    const uiVersion = '0.2.3'
+    const uiVersion = '0.2.4'
     const checkPrompt =
       '使用 dsh-agent-bridge 检测 DSH 桌面连接，查询当前可用模型、思考等级和执行权限，暂时不要创建开发任务。'
     const muted = { fontSize: 12, opacity: 0.72, lineHeight: 1.6 }
@@ -221,7 +221,7 @@ window.__ModuleLoader__.load({
               uiVersion +
               ' 与后台 v' +
               data.version +
-              ' 不一致。请等任务结束后按 ⌘Q 完全退出 DSH，再重新打开。',
+              ' 不一致。请等任务结束后完全退出 DSH，再重新打开。',
           ),
         data &&
           data.version === uiVersion &&

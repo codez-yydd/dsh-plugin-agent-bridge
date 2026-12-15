@@ -7,7 +7,7 @@ import {
   renameSync,
 } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { join, isAbsolute } from 'node:path'
+import { basename, delimiter, join, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -17,14 +17,15 @@ const run = promisify(execFile)
 const id = 'dsh-agent-bridge'
 const script = fileURLToPath(new URL('./mcp.js', import.meta.url))
 const file = join(home, 'defaults.json')
+const windows = process.platform === 'win32'
 const bins = [
-  '/opt/homebrew/bin',
-  '/usr/local/bin',
+  ...(windows ? [] : ['/opt/homebrew/bin', '/usr/local/bin']),
   join(homedir(), '.local/bin'),
-  ...(process.env.PATH ?? '').split(':').filter(isAbsolute),
+  ...(process.env.PATH ?? '').split(delimiter).filter(isAbsolute),
 ]
 function find(binary, paths = []) {
-  return [...paths, ...bins.map((p) => join(p, binary))].find((p) => {
+  const exe = windows ? binary + '.exe' : binary
+  return [...paths, ...bins.map((p) => join(p, exe))].find((p) => {
     try {
       accessSync(p, constants.X_OK)
       return true
@@ -33,17 +34,18 @@ function find(binary, paths = []) {
     }
   })
 }
+const runtime = 'runtime/primary-runtime/dependencies/node/bin/node'
 const node = find('node', [
   ...(process.resourcesPath
-    ? [
-        join(
-          process.resourcesPath,
-          'runtime/primary-runtime/dependencies/node/bin/node',
-        ),
-      ]
+    ? [join(process.resourcesPath, runtime + (windows ? '.exe' : ''))]
     : []),
-  '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node',
-  ...(process.execPath.endsWith('/node') ? [process.execPath] : []),
+  ...(windows
+    ? []
+    : [join('/Applications/DeepSeek Harness.app/Contents/Resources', runtime)]),
+  ...(basename(process.execPath).toLowerCase() ===
+  (windows ? 'node.exe' : 'node')
+    ? [process.execPath]
+    : []),
 ])
 const command = {
   command: node,
@@ -54,7 +56,45 @@ const config = { mcpServers: { [id]: command } }
 const options = {
   timeout: 12000,
   cwd: homedir(),
-  env: { ...process.env, PATH: [...bins, '/usr/bin', '/bin'].join(':') },
+  windowsHide: true,
+  env: windows
+    ? process.env
+    : { ...process.env, PATH: [...bins, '/usr/bin', '/bin'].join(delimiter) },
+}
+
+async function clientBin(kind) {
+  if (!windows)
+    return find(
+      kind,
+      kind === 'codex'
+        ? [
+            '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+          ]
+        : [],
+    )
+  const exe = find(kind)
+  if (exe || kind !== 'codex' || !process.env.SystemRoot) return exe
+  // The Store app bundles the CLI but does not always add it to DSH's PATH.
+  try {
+    const { stdout } = await run(
+      join(
+        process.env.SystemRoot,
+        'System32/WindowsPowerShell/v1.0/powershell.exe',
+      ),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-AppxPackage OpenAI.Codex).InstallLocation',
+      ],
+      options,
+    )
+    const root = stdout.trim()
+    if (isAbsolute(root))
+      return find(kind, [join(root, 'app/resources/codex.exe')])
+  } catch {
+    // The Appx module may be unavailable. Manual MCP setup remains available.
+  }
 }
 
 export function defaults() {
@@ -68,14 +108,7 @@ export function defaults() {
 async function client(kind, action = 'status') {
   if (kind === 'claude' && hasDesktop()) return desktopClient(command, action)
   const codex = kind === 'codex'
-  const bin = find(
-    kind,
-    codex
-      ? [
-          '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-        ]
-      : [],
-  )
+  const bin = await clientBin(kind)
   if (!bin) return 'missing'
   let state
   try {
@@ -162,7 +195,7 @@ export function setup(ctx, choose) {
               online: true,
               config,
               defaults: defaults(),
-              version: '0.2.3',
+              version: '0.2.4',
             })
           }
           if (busy) throw Error('正在处理，请稍后重试')
@@ -181,7 +214,7 @@ export function setup(ctx, choose) {
                 ![
                   'read-only',
                   'workspace-write',
-                  'danger-full-access',
+                  ...(windows ? [] : ['danger-full-access']),
                 ].includes(permission)
               )
                 throw Error('权限无效')

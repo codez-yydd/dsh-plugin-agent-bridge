@@ -6,6 +6,7 @@ import {
   writeFileSync,
   statSync,
   rmSync,
+  linkSync,
   symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,7 +33,8 @@ test('Desktop can register without CLI and create a private config', (t) => {
   const { run, path, read } = config(t)
   assert.equal(run(), 'absent')
   assert.equal(run('connect'), 'configured')
-  assert.equal(statSync(path).mode & 0o777, 0o600)
+  if (process.platform !== 'win32')
+    assert.equal(statSync(path).mode & 0o777, 0o600)
   assert.deepEqual(JSON.parse(read()).mcpServers['dsh-agent-bridge'], {
     type: 'stdio',
     ...command,
@@ -74,6 +76,9 @@ test('Invalid and linked files are left alone', (t) => {
     assert.equal(read(), raw)
   }
   const { run, path } = config(t)
-  symlinkSync('missing', path)
+  if (process.platform === 'win32') {
+    writeFileSync(path + '.original', '{}')
+    linkSync(path + '.original', path)
+  } else symlinkSync('missing', path)
   assert.throws(() => run('connect'))
 })

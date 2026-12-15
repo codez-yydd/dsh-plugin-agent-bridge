@@ -14,7 +14,27 @@ import { isDeepStrictEqual } from 'node:util'
 
 const key = 'dsh-agent-bridge'
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+// Windows app execution aliases are reparse points. existsSync may
+// report false even when the alias is present.
+function hasAlias(path) {
+  try {
+    return Boolean(lstatSync(path, { throwIfNoEntry: false }))
+  } catch {
+    return false
+  }
+}
 export function hasDesktop() {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA
+    return Boolean(
+      (local &&
+        (hasAlias(join(local, 'Microsoft/WindowsApps/claude-desktop.exe')) ||
+          existsSync(join(local, 'AnthropicClaude/Claude.exe')) ||
+          existsSync(join(local, 'Programs/Claude/Claude.exe')))) ||
+        (process.env.ProgramFiles &&
+          existsSync(join(process.env.ProgramFiles, 'Claude/Claude.exe'))),
+    )
+  }
   return ['/Applications', join(homedir(), 'Applications')].some((dir) =>
     existsSync(join(dir, 'Claude.app', 'Contents', 'MacOS', 'Claude')),
   )

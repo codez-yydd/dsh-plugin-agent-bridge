@@ -191,7 +191,8 @@ export function relay(
         desktopDefault: c.default,
         permissions: permissions
           .catalog()
-          .options.map((o) => o.name ?? o.value),
+          .options.map((o) => o.name ?? o.value)
+          .filter((p) => process.platform !== 'win32' || p !== full),
         groups: c.groups
           .filter((g) => !a.provider || g.id === a.provider)
           .map((g) => ({

@@ -10,7 +10,7 @@
 
 ## 接入 Claude Desktop
 
-在 macOS 上，插件检测 /Applications 或 ~/Applications 中的 Claude.app。检测到桌面版时使用「接入 Claude Desktop」，无需安装 CLI。桌面版 Code 模式与默认 Claude Code CLI 共用 ~/.claude.json 中的 mcpServers.dsh-agent-bridge，因此仅显示一个入口。断开时只移除匹配本插件当前启动配置的条目。已有同名配置不匹配时请先核对，不会自动覆盖。不会修改普通聊天的 claude_desktop_config.json。
+在 macOS 上，插件检测 /Applications 或 ~/Applications 中的 Claude.app。Windows 上会检测 Claude Desktop 的应用执行别名及常见安装路径。检测到桌面版时使用「接入 Claude Desktop」，无需安装 CLI。桌面版 Code 模式与默认 Claude Code CLI 共用 ~/.claude.json 中的 mcpServers.dsh-agent-bridge，因此仅显示一个入口。断开时只移除匹配本插件当前启动配置的条目。已有同名配置不匹配时请先核对，不会自动覆盖。不会修改普通聊天的 claude_desktop_config.json。
 
 只装 CLI 时仍通过 claude mcp 命令接入。自定义配置目录请手动核对。
 
@@ -57,16 +57,18 @@ node cli.js help
 
 - 默认 workspace-write。可选 read-only。实际权限由 DSH 本机预设定义。普通审批在 DSH 桌面完成。
 - danger-full-access 允许访问工作区外的文件并关闭常规执行审批。仅在用户明确要求时使用。首次提权须通过 macOS 本机对话框确认，授权会持续到切换权限。完成后请用 dsh_configure 降回 workspace-write。
-- 通信使用 Unix 套接字，不开放 TCP 端口。默认目录 ~/.dsh/dsh-agent-bridge 权限为 0700，features.json 记录项目路径、功能名、会话 ID、授权状态和请求摘要。不要提交该文件。同一系统账号下的其他进程也能访问套接字，仅在可信本机和可信客户端中使用。
+- Windows 使用命名管道，macOS 使用 Unix 套接字，均不开放 TCP 端口。默认目录 ~/.dsh/dsh-agent-bridge 在 Windows 上继承文件系统权限，在 macOS 上权限为 0700。features.json 记录项目路径、功能名、会话 ID、授权状态和请求摘要。不要提交该文件。同一系统账号下的其他进程也能访问本地桥接服务，仅在可信本机和可信客户端中使用。
 - 模型请求、会话内容及工具执行由 DSH 和相关模型供应商处理。DSH 插件使用版本相关的 Host API，升级前请验证兼容性。支持单一桌面 Host。
 - 其他客户端、其他执行端、多项目并发调度和自动性能统计均未纳入本版。
 
 ## 接入和排查
 
+Windows 上如果旧版面板提示 `connect ENOENT` 且路径以 `.sock` 结尾，请更新至 0.2.4 或更高版本，完全退出并重开 DSH。无需手动创建该文件。插件优先检测 PATH 中的 codex.exe，也会查找 Microsoft Store 版 Codex 内置的 CLI。
+
 - 安装只需 DSH 桌面端。也可把检出的仓库绝对路径粘贴进「添加插件」。无需运行安装脚本。若提示重新加载，等当前任务完成后再操作。
-- 「检测连接」会查询当前 DSH 的模型目录，检测本地套接字以及 Codex、Claude Code 的用户级 MCP 配置。已配置表示命令与当前插件路径一致。未检测到 CLI 时可复制 JSON 手动配置。已在 Claude Desktop 的 Code 模式验证目录查询，独立 CLI 尚未实测。
+- 「检测连接」会查询当前 DSH 的模型目录，检测本地通信以及 Codex、Claude Code 的用户级 MCP 配置。已配置表示命令与当前插件路径一致。未检测到 CLI 时可复制 JSON 手动配置。已在 Claude Desktop 的 Code 模式验证目录查询，独立 CLI 尚未实测。
 - 如果已存在同名但路径不同的配置，面板不会覆盖它。请先核对来源。更换安装路径或卸载前请先断开已配置的客户端，避免保留旧版本路径。DSH 必须保持运行才能派发任务。
-- 默认跟随 DSH 模型。手动选择供应商后显示该供应商的模型和可用思考等级。完全访问每个新会话仍需本机确认。使用模型可能产生费用。
+- 默认跟随 DSH 模型。手动选择供应商后显示该供应商的模型和可用思考等级。Windows 可选只读或工作区写入。macOS 的完全访问每个新会话需本机确认。使用模型可能产生费用。
 - GitHub 版本和本地路径版本请只安装一种。命令行辅助工具需 Node.js 20+。开发测试可运行 npm test。
 
 ## 升级
@@ -77,7 +79,7 @@ node cli.js help
 dsh plugin --profile desktop add "github:codez-yydd/dsh-plugin-agent-bridge#$(git ls-remote https://github.com/codez-yydd/dsh-plugin-agent-bridge.git HEAD | cut -f1)"
 ```
 
-更新后按 ⌘Q 完全退出并重开 DSH。核对插件详情和设置面板上的版本一致，点击「检测连接」。若路径未变，已有 MCP 注册可以继续使用。新开 Codex 或 Claude Code 会话刷新工具说明，原 DSH 会话不需要重建。
+更新后完全退出并重开 DSH（Windows 请确认托盘进程已退出，macOS 按 ⌘Q）。核对插件详情和设置面板上的版本一致，点击「检测连接」。若路径未变，已有 MCP 注册可以继续使用。新开 Codex 或 Claude Code 会话刷新工具说明，原 DSH 会话不需要重建。
 
 仅使用图形界面时，也可先断开客户端，卸载后从原仓库重装并启用，重启 DSH 再接入。请保留 ~/.dsh/dsh-agent-bridge 数据目录。
 
