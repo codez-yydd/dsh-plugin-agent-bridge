@@ -88,13 +88,17 @@ Windows 上如果旧版面板提示 `connect ENOENT` 且路径以 `.sock` 结尾
 
 ## 升级
 
-等任务结束，先在客户端记下正在使用的会话 ID。若 DSH 提供更新按钮，按提示更新。GitHub 安装没有更新按钮时，可从终端执行以下命令更新到主分支当前提交，无需删除会话。
+打开设置面板会自动在后台检查官方 GitHub 主分支最新提交中 `package.json` 的版本，短时缓存并可点「重新检查更新」。只有明确点击「确认更新到 v…」才会更新；面板显示当前/最新版本、检查失败、更新失败以及成功后的完全重启提示。检查超时或离线不会阻塞接入、设置和桥接。
+
+更新只接受服务端验证的官方仓库 `codez-yydd/dsh-plugin-agent-bridge`、包名 `dsh-plugin-agent-bridge`、比已安装版本更高的正式版本和完整 40 位提交 SHA，前端传入的其他 spec、地址或旧目标不会被采用。未锁定的官方 GitHub 源由插件管理器原地覆盖安装到固定提交，已锁定官方源走同源更新；不会卸载插件或改动其他来源。有运行中、排队或等待审批的 Bridge 会话时禁止更新。插件管理器不可用时桥接和设置不受影响。
+
+等任务结束，先在客户端记下正在使用的会话 ID。更新成功后请完全退出并重开 DSH（完全重启；Windows 请确认托盘进程已退出，macOS 按 ⌘Q），设置面板版本应为 **0.2.6**。若无法使用面板更新，可从终端执行以下命令更新到主分支当前提交，无需删除会话：
 
 ```sh
 dsh plugin --profile desktop add "github:codez-yydd/dsh-plugin-agent-bridge#$(git ls-remote https://github.com/codez-yydd/dsh-plugin-agent-bridge.git HEAD | cut -f1)"
 ```
 
-更新后完全退出并重开 DSH（Windows 请确认托盘进程已退出，macOS 按 ⌘Q）。核对插件详情和设置面板上的版本一致，点击「检测连接」。若路径未变，已有 MCP 注册可以继续使用。新开 Codex 或 Claude Code 会话刷新工具说明，原 DSH 会话不需要重建。
+重开 DSH 后核对插件详情和设置面板上的版本一致，点击「检测连接」。若路径未变，已有 MCP 注册可以继续使用。新开 Codex 或 Claude Code 会话刷新工具说明，原 DSH 会话不需要重建。
 
 仅使用图形界面时，也可先断开客户端，卸载后从原仓库重装并启用，重启 DSH 再接入。请保留 ~/.dsh/dsh-agent-bridge 数据目录。
 

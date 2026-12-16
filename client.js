@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-plugin-agent-bridge',
   factory: (require) => {
     const { createElement: h, useEffect, useRef, useState } = require('react')
-    const uiVersion = '0.2.5'
+    const uiVersion = '0.2.6'
     const checkPrompt =
       '使用 dsh-agent-bridge 检测 DSH 桌面连接，查询当前可用模型、思考等级和执行权限，暂时不要创建开发任务。'
     const muted = { fontSize: 12, opacity: 0.72, lineHeight: 1.6 }
@@ -366,7 +366,10 @@ window.__ModuleLoader__.load({
         [busy, setBusy] = useState(false),
         [info, setInfo] = useState(''),
         [manual, setManual] = useState(false),
-        [session, setSession] = useState('')
+        [session, setSession] = useState(''),
+        [updateInfo, setUpdateInfo] = useState(null),
+        [updateBusy, setUpdateBusy] = useState(false),
+        [updateNotice, setUpdateNotice] = useState(null)
       async function update(action = 'status', kind) {
         setBusy(true)
         setInfo('')
@@ -402,19 +405,68 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
+      async function checkUpdate(force = false) {
+        setUpdateBusy(true)
+        setUpdateNotice(null)
+        try {
+          setUpdateInfo(
+            await request({
+              action: 'updateCheck',
+              force: force === true,
+            }),
+          )
+        } catch (e) {
+          setUpdateNotice({
+            error: true,
+            text: '更新检查失败：' + e.message,
+          })
+        } finally {
+          setUpdateBusy(false)
+        }
+      }
+      async function installUpdate() {
+        if (updateBusy || !updateInfo?.canUpdate) return
+        setUpdateBusy(true)
+        setUpdateNotice(null)
+        try {
+          const result = await request({
+            action: 'updateInstall',
+            version: updateInfo.latestVersion,
+            sha: updateInfo.sha,
+          })
+          setUpdateInfo({
+            ...updateInfo,
+            currentVersion: result.to || updateInfo.latestVersion,
+            latestVersion: result.to || updateInfo.latestVersion,
+            available: false,
+            canUpdate: false,
+            sha: null,
+            reason: result.message,
+            restartRequired: result.restartRequired === true,
+          })
+        } catch (e) {
+          setUpdateNotice({
+            error: true,
+            text: '更新失败：' + e.message,
+          })
+        } finally {
+          setUpdateBusy(false)
+        }
+      }
       useEffect(() => {
         void update()
+        void checkUpdate()
       }, [])
-      function button(label, click, primary = false) {
+      function button(label, click, primary = false, disabled = false) {
         return h(
           'button',
           {
             type: 'button',
             onClick: click,
-            disabled: busy,
+            disabled: busy || disabled,
             style: {
               ...control,
-              opacity: busy ? 0.55 : 1,
+              opacity: busy || disabled ? 0.55 : 1,
               ...(primary
                 ? {
                     background: '#116b61',
@@ -538,6 +590,118 @@ window.__ModuleLoader__.load({
               ' 与后台 v' +
               data.version +
               ' 不一致。请等任务结束后完全退出 DSH，再重新打开。',
+          ),
+        data &&
+          data.version === uiVersion &&
+          h(
+            'div',
+            {
+              style: {
+                margin: '14px 0',
+                padding: '12px 14px',
+                borderRadius: 10,
+                border:
+                  '1px solid ' +
+                  (updateInfo?.available
+                    ? 'rgba(224,145,35,.55)'
+                    : 'color-mix(in srgb, currentColor 14%, transparent)'),
+                background: updateInfo?.available
+                  ? 'rgba(224,145,35,.1)'
+                  : 'transparent',
+              },
+            },
+            h(
+              'div',
+              { style: row },
+              h('strong', null, '插件更新'),
+              button(
+                updateBusy ? '处理中…' : '重新检查更新',
+                () => checkUpdate(true),
+                false,
+                updateBusy,
+              ),
+            ),
+            h(
+              'div',
+              { style: muted },
+              '当前 v' +
+                (updateInfo?.currentVersion || data.version) +
+                ' · 最新 ' +
+                (updateInfo?.latestVersion
+                  ? 'v' + updateInfo.latestVersion
+                  : updateInfo?.error || updateNotice?.error
+                    ? '检查失败'
+                    : '检查中…'),
+            ),
+            updateInfo?.error &&
+              h('div', { style: muted }, updateInfo.error),
+            updateInfo?.available &&
+              h(
+                'div',
+                {
+                  role: 'alert',
+                  style: {
+                    padding: '9px 11px',
+                    marginTop: 8,
+                    borderRadius: 8,
+                    background: 'rgba(224,145,35,.18)',
+                    fontWeight: 600,
+                  },
+                },
+                '发现新版本 v' +
+                  updateInfo.latestVersion +
+                  '。不会自动安装，需你明确点击确认。',
+              ),
+            updateInfo?.available &&
+              updateInfo.canUpdate &&
+              h(
+                'div',
+                { style: { ...row, marginBottom: 0 } },
+                h(
+                  'span',
+                  { style: muted },
+                  '更新目标已固定为官方仓库主分支的完整提交。',
+                ),
+                button(
+                  '确认更新到 v' + updateInfo.latestVersion,
+                  installUpdate,
+                  true,
+                  updateBusy,
+                ),
+              ),
+            updateInfo?.available &&
+              !updateInfo.canUpdate &&
+              updateInfo.reason &&
+              h('div', { style: muted }, updateInfo.reason),
+            updateInfo?.restartRequired &&
+              h(
+                'div',
+                {
+                  role: 'alert',
+                  style: {
+                    padding: '9px 11px',
+                    marginTop: 8,
+                    borderRadius: 8,
+                    background: 'rgba(17,107,97,.16)',
+                  },
+                },
+                updateInfo.reason ||
+                  '新版本已安装，请完全退出并重开 DSH（完全重启）。',
+              ),
+            updateNotice &&
+              h(
+                'div',
+                {
+                  role: updateNotice.error ? 'alert' : 'status',
+                  style: {
+                    marginTop: 8,
+                    color: updateNotice.error
+                      ? 'var(--dsw-alias-label-danger, #b42318)'
+                      : 'inherit',
+                  },
+                },
+                updateNotice.text,
+              ),
           ),
         data &&
           data.version === uiVersion &&

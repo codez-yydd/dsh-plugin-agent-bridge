@@ -9,8 +9,9 @@ const read = (name) =>
 
 test('Package, client, host settings and MCP versions are synchronized', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '0.2.5')
+  assert.equal(pkg.version, '0.2.6')
   assert.ok(pkg.files.includes('permissions.js'))
+  assert.ok(pkg.files.includes('updates.js'))
   assert.match(
     read('client.js'),
     new RegExp("const uiVersion = '" + pkg.version + "'"),
@@ -63,4 +64,18 @@ test('All panel dropdowns use the theme-aware custom listbox', () => {
   assert.match(source, /addEventListener\('scroll', placeMenu, true\)/)
   assert.match(source, /theme\.selected/)
   assert.match(source, /theme\.hover/)
+})
+
+test('The settings panel checks updates in the background and requires confirmation', () => {
+  const source = read('client.js')
+  assert.match(source, /action: 'updateCheck'/)
+  assert.match(source, /action: 'updateInstall'/)
+  assert.match(source, /void checkUpdate\(\)/)
+  assert.match(source, /force: force === true/)
+  assert.match(source, /确认更新到 v/)
+  assert.match(source, /发现新版本 v/)
+  assert.match(source, /完全重启/)
+  assert.match(source, /完全退出并重开 DSH/)
+  assert.match(source, /更新失败：/)
+  assert.match(source, /role: 'alert'/)
 })

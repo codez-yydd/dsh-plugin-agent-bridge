@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { home, call } from './socket.js'
 import { permissionValues } from './permissions.js'
+import { bridgeSessionBusy, createUpdater } from './updates.js'
 
 const run = promisify(execFile)
 const id = 'dsh-agent-bridge'
@@ -183,8 +184,26 @@ async function client(kind, action = 'status') {
   if ((await client(kind)) !== (add ? 'configured' : 'absent'))
     throw Error('执行后未通过配置核验，请重新检测。')
 }
-export function setup(ctx, choose) {
+export function setup(ctx, choose, updateOptions = {}) {
   let busy = false
+  async function activeBridgeSessions() {
+    const rows = await call('dsh_list')
+    for (const row of rows) {
+      const state = await ctx.sessionController.state(
+        { sessionId: row.sessionId },
+        AbortSignal.timeout(5000),
+      )
+      if (bridgeSessionBusy(state)) return true
+    }
+    return false
+  }
+  const updates = createUpdater({
+    getManager: () =>
+      typeof ctx.get === 'function' ? ctx.get('pluginManager') : undefined,
+    runningVersion: '0.2.6',
+    hasActiveSessions: activeBridgeSessions,
+    ...updateOptions,
+  })
   ctx.effect(() =>
     ctx.connection.fetch.register({
       path: '/api/agentBridge/settings',
@@ -197,7 +216,8 @@ export function setup(ctx, choose) {
         )
           return new Response(null, { status: 415 })
         try {
-          const { action, kind, settings } = await request.json()
+          const body = await request.json()
+          const { action, kind, settings } = body
           if (action === 'status') {
             const [codex, claude, catalog, sessions] = await Promise.all([
               client('codex'),
@@ -215,8 +235,19 @@ export function setup(ctx, choose) {
               config,
               defaults: defaults(),
               fullAccessConfirmation: !windows,
-              version: '0.2.5',
+              version: '0.2.6',
             })
+          }
+          if (action === 'updateCheck')
+            return Response.json(await updates.check(body.force === true))
+          if (action === 'updateInstall') {
+            if (busy) throw Error('正在处理，请稍后重试')
+            return Response.json(
+              await updates.install({
+                version: body.version,
+                sha: body.sha,
+              }),
+            )
           }
           if (busy) throw Error('正在处理，请稍后重试')
           busy = true

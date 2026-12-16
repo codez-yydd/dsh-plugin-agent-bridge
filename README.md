@@ -17,6 +17,6 @@ Claude Desktop 无需另装 CLI。插件写入 ~/.claude.json，与默认 Claude
 
 审查者可在任务运行中用 `dsh_send` 追加指令：`mode:"steer"` 实时引导下一步，`mode:"queue"` 追加后续回合，都不会中止当前任务。仅当用户明确要求立即停止当前工作时用 `mode:"interrupt"`：它会打断当前回合但保留 DSH 已有排队任务，待停止后再发送新消息，超时明确返回。`accepted` 只表示 DSH 已接收，不代表已完成；用返回的 `afterSeq` 调用 `dsh_wait`，并按 `queued`、`steering` 和最终回答核对结果。
 
-**更新**　等任务结束后更新插件，再完全退出并重开 DSH（Windows 请从托盘退出，macOS 按 ⌘Q）。核对设置面板版本应为 **0.2.5**，随后新开客户端会话刷新工具说明。[升级步骤](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md#升级)
+**更新**　设置面板打开时会在后台检查官方 GitHub 主分支最新提交的版本，只提示，确认后才更新。更新使用 DSH 插件管理器并锁定官方仓库、包名、正式版本和完整提交 SHA；有运行中、排队或待审批的 Bridge 会话时不会更新。成功后请完全退出并重开 DSH（完全重启；Windows 从托盘退出，macOS 按 ⌘Q），核对设置面板版本应为 **0.2.6**，再新开客户端会话刷新工具说明。更新状态、失败原因和重启提示显示在面板内。[升级步骤](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md#升级)
 
 适配 macOS 和 Windows。macOS 使用 DSH 0.3.0-rc.2 验证。Windows 已实现命名管道、完全访问预设直接应用、工作区自动修复与配置读写，并有 Node 回归测试；Windows 的桌面端完整交互仍需在交互式桌面实机确认。接入会写入用户级 MCP 配置。卸载前请先在面板断开客户端。[使用说明与权限](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md)
