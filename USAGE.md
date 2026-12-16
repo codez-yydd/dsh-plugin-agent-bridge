@@ -42,7 +42,7 @@
 - 插件按真实目录精确匹配 DSH 工作区；目录未登记时会自动创建同名工作区，再创建会话。启动和复用时也会修复旧版未分组 Bridge 会话的归属，跳过已归档、已分组和目录已不存在的会话，不移动其他分组中的会话。
 - 已经登记的工作区会直接复用，并发修复同一目录时不会重复创建。
 - dsh_catalog 的 default 返回插件生效的默认值，desktopDefault 单独列出 DSH 桌面默认模型。除非用户明确指定覆盖项，dsh_open 只传 cwd、feature。请求中的显式设置优先。
-- 原会话不会因保存默认值而切换模型或提权。在空闲时打开面板的「已有会话」，选中目标并点击「应用已保存设置」，或调用 dsh_configure 并传 sessionId 和 useDefaults=true。Windows 上完全访问会直接应用到空闲目标；macOS 仅当前权限仍为完全访问且本会话已确认时免弹窗，降权后再提权须重新确认。不要因拒绝或超时而另建会话或静默降级。
+- 原会话不会因保存默认值而切换模型或提权。在空闲时打开面板的「已有会话」，选中目标并点击「应用已保存设置」，或调用 dsh_configure 并传 sessionId 和 useDefaults=true。macOS 和 Windows 都会直接应用完全访问，不再弹出插件确认框。不要因拒绝或超时而另建会话或静默降级。
 
 ## 工具调用
 
@@ -50,8 +50,8 @@
 | --- | --- |
 | dsh_catalog | 查询默认模型、供应商、模型支持的思考等级和权限。可按 provider 筛选 |
 | dsh_list | 列出本地功能映射，可用 cwd 限定项目 |
-| dsh_open | 提供绝对路径 cwd 和 feature；目录未注册时会自动创建同名 DSH 工作区。可指定 provider、model、reasoningEffort、permission，Windows 上显式权限直接应用，macOS 的完全访问需本机确认。已有会话返回实际配置，mismatch 为 true 时先处理差异 |
-| dsh_configure | 指定 sessionId 修改空闲会话配置，不改运行中的会话。Windows 上三种权限直接切换，macOS 提权完全访问需本机确认。设置失败时检查 ready 并重新配置 |
+| dsh_open | 提供绝对路径 cwd 和 feature；目录未注册时会自动创建同名 DSH 工作区。可指定 provider、model、reasoningEffort、permission，macOS 和 Windows 均直接应用显式权限。已有会话返回实际配置，mismatch 为 true 时先处理差异 |
+| dsh_configure | 指定 sessionId 修改空闲会话配置，不改运行中的会话。macOS 和 Windows 均可直接切换三种权限。设置失败时检查 ready 并重新配置 |
 | dsh_send | 提供 sessionId、每条指令唯一的 requestId 和 text；可选 mode 为 queue（追加后续回合）、steer（实时引导下一步）或 interrupt（打断当前回合后在新消息；保留已有排队，超时明确返回）。不传 mode 仍仅允许空闲会话。保存回执 afterSeq |
 | dsh_wait | 传入 sessionId 和原始 afterSeq，seconds 可设 1 至 40 秒。timeout 时继续等，input-required 时回桌面处理；queued、steering 未归零或 pending 非零都不能视为完成 |
 
@@ -71,7 +71,7 @@ node cli.js help
 ## 权限和本地数据
 
 - 默认 workspace-write。可选 read-only、workspace-write、danger-full-access，实际权限由 DSH 本机预设定义。普通审批在 DSH 桌面完成。
-- danger-full-access 允许访问工作区外的文件并关闭常规执行审批。仅在用户明确要求时使用。Windows 不提供插件原生权限确认：保存为默认后新会话直接使用，Codex/Claude 在 dsh_open 或 dsh_configure 中明确指定时直接应用到新会话或空闲已有会话。macOS 保留本机原生确认窗口（系统对话框），仅在当前权限仍为完全访问且本会话已确认时免弹窗，降权会撤销确认，再次提权须重新确认；确认期间会话开始工作则安全失败且不记录确认。所有平台都不会自动修改运行中的会话权限，完成后请用 dsh_configure 降回 workspace-write。面板和工具只使用 DSH 实际暴露的预设。
+- danger-full-access 允许访问工作区外的文件并关闭常规执行审批。仅在用户明确要求时使用。macOS 和 Windows 直接应用保存的默认权限，显式传入的权限优先。切换到完全访问时插件不会弹出确认框。所有平台都不会自动修改运行中的会话权限，完成后请用 dsh_configure 降回 workspace-write。面板和工具只使用 DSH 实际暴露的预设。
 - Windows 使用命名管道，macOS 使用 Unix 套接字，均不开放 TCP 端口。默认目录 ~/.dsh/dsh-agent-bridge 在 Windows 上继承文件系统权限，在 macOS 上权限为 0700。features.json 记录项目路径、功能名、会话 ID、授权状态和请求摘要。不要提交该文件。同一系统账号下的其他进程也能访问本地桥接服务，仅在可信本机和可信客户端中使用。
 - 模型请求、会话内容及工具执行由 DSH 和相关模型供应商处理。DSH 插件使用版本相关的 Host API，升级前请验证兼容性。支持单一桌面 Host。
 - 其他客户端、其他执行端、多项目并发调度和自动性能统计均未纳入本版。
@@ -83,7 +83,7 @@ Windows 上如果旧版面板提示 `connect ENOENT` 且路径以 `.sock` 结尾
 - 安装只需 DSH 桌面端。也可把检出的仓库绝对路径粘贴进「添加插件」。无需运行安装脚本。若提示重新加载，等当前任务完成后再操作。
 - 「检测连接」会查询当前 DSH 的模型目录，检测本地通信以及 Codex、Claude Code 的用户级 MCP 配置。已配置表示命令与当前插件路径一致。未检测到 CLI 时可复制 JSON 手动配置。已在 Claude Desktop 的 Code 模式验证目录查询，独立 CLI 尚未实测。
 - 如果已存在同名但路径不同的配置，面板不会覆盖它。请先核对来源。更换安装路径或卸载前请先断开已配置的客户端，避免保留旧版本路径。DSH 必须保持运行才能派发任务。
-- 默认跟随 DSH 模型。手动选择供应商后显示该供应商的模型和可用思考等级。权限选项按 DSH 实际预设显示；Windows 完全访问直接应用于目标空闲会话，macOS 提权需本机确认，降权后再提权须重新确认。使用模型可能产生费用。
+- 默认跟随 DSH 模型。手动选择供应商后显示该供应商的模型和可用思考等级。权限选项按 DSH 实际预设显示；macOS 和 Windows 均可直接切换空闲会话的权限。使用模型可能产生费用。
 - GitHub 版本和本地路径版本请只安装一种。命令行辅助工具需 Node.js 20+。开发测试可运行 npm test。
 
 ## 升级
@@ -92,7 +92,7 @@ Windows 上如果旧版面板提示 `connect ENOENT` 且路径以 `.sock` 结尾
 
 更新只接受服务端验证的官方仓库 `codez-yydd/dsh-plugin-agent-bridge`、包名 `dsh-plugin-agent-bridge`、比已安装版本更高的正式版本和完整 40 位提交 SHA，前端传入的其他 spec、地址或旧目标不会被采用。未锁定的官方 GitHub 源由插件管理器原地覆盖安装到固定提交，已锁定官方源走同源更新；不会卸载插件或改动其他来源。有运行中、排队或等待审批的 Bridge 会话时禁止更新。插件管理器不可用时桥接和设置不受影响。
 
-等任务结束，先在客户端记下正在使用的会话 ID。更新成功后请完全退出并重开 DSH（完全重启；Windows 请确认托盘进程已退出，macOS 按 ⌘Q），设置面板版本应为 **0.2.6**。若无法使用面板更新，可从终端执行以下命令更新到主分支当前提交，无需删除会话：
+等任务结束，先在客户端记下正在使用的会话 ID。更新成功后请完全退出并重开 DSH（完全重启；Windows 请确认托盘进程已退出，macOS 按 ⌘Q），设置面板版本应为 **0.2.7**。若无法使用面板更新，可从终端执行以下命令更新到主分支当前提交，无需删除会话：
 
 ```sh
 dsh plugin --profile desktop add "github:codez-yydd/dsh-plugin-agent-bridge#$(git ls-remote https://github.com/codez-yydd/dsh-plugin-agent-bridge.git HEAD | cut -f1)"

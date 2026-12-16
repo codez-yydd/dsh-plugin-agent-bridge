@@ -200,7 +200,7 @@ export function setup(ctx, choose, updateOptions = {}) {
   const updates = createUpdater({
     getManager: () =>
       typeof ctx.get === 'function' ? ctx.get('pluginManager') : undefined,
-    runningVersion: '0.2.6',
+    runningVersion: '0.2.7',
     hasActiveSessions: activeBridgeSessions,
     ...updateOptions,
   })
@@ -234,8 +234,8 @@ export function setup(ctx, choose, updateOptions = {}) {
               online: true,
               config,
               defaults: defaults(),
-              fullAccessConfirmation: !windows,
-              version: '0.2.6',
+              fullAccessConfirmation: false,
+              version: '0.2.7',
             })
           }
           if (action === 'updateCheck')

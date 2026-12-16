@@ -9,7 +9,7 @@ const read = (name) =>
 
 test('Package, client, host settings and MCP versions are synchronized', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '0.2.6')
+  assert.equal(pkg.version, '0.2.7')
   assert.ok(pkg.files.includes('permissions.js'))
   assert.ok(pkg.files.includes('updates.js'))
   assert.match(

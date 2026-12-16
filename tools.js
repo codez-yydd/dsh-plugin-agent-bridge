@@ -35,13 +35,13 @@ export const tools = [
   ),
   tool(
     'open',
-    'Create one desktop session per absolute cwd + stable feature key. If the directory is not a registered workspace, the host creates a same-name workspace first and resumes an ungrouped Bridge session there instead of creating a duplicate workspace. Reopening returns existing settings. If mismatch is true, explicitly configure before sending. By default pass ONLY cwd and feature. Omit provider, model, reasoningEffort and permission unless the user explicitly requests those overrides. The host applies saved panel defaults. On Windows, saved defaults or an explicit permission (read-only, workspace-write, danger-full-access) apply directly to the new session; on macOS, elevation to full access requires local confirmation. Permissions must be among the presets DSH actually exposes.',
+    'Create one desktop session per absolute cwd + stable feature key. If the directory is not a registered workspace, the host creates a same-name workspace first and resumes an ungrouped Bridge session there instead of creating a duplicate workspace. Reopening returns existing settings. If mismatch is true, explicitly configure before sending. By default pass ONLY cwd and feature. Omit provider, model, reasoningEffort and permission unless the user explicitly requests those overrides. The host applies saved panel defaults. On macOS and Windows, saved defaults and explicit overrides apply directly without an extra plugin prompt. Permissions must be among the presets DSH actually exposes.',
     { ...identity, ...selection },
     ['cwd', 'feature'],
   ),
   tool(
     'configure',
-    'Change an idle Bridge session only on explicit user request. Set useDefaults=true alone to apply the saved panel defaults. On Windows, an explicit permission including full access switches the idle session directly. On macOS, elevation to full access requires local confirmation and a successful downgrade revokes that confirmation. Never changes a running session and never silently downgrades after a failed confirmation.',
+    'Change an idle Bridge session only on explicit user request. Set useDefaults=true alone to apply the saved panel defaults. On macOS and Windows, explicit permissions including full access apply directly without an extra plugin prompt. Never changes a running session.',
     { sessionId: string, useDefaults: { type: 'boolean' }, ...selection },
     ['sessionId'],
   ),

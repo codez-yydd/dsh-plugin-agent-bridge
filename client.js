@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-plugin-agent-bridge',
   factory: (require) => {
     const { createElement: h, useEffect, useRef, useState } = require('react')
-    const uiVersion = '0.2.6'
+    const uiVersion = '0.2.7'
     const checkPrompt =
       '使用 dsh-agent-bridge 检测 DSH 桌面连接，查询当前可用模型、思考等级和执行权限，暂时不要创建开发任务。'
     const muted = { fontSize: 12, opacity: 0.72, lineHeight: 1.6 }
@@ -850,9 +850,7 @@ window.__ModuleLoader__.load({
                 'p',
                 { style: muted },
                 '完全访问允许操作工作区外文件，并关闭常规执行审批。' +
-                  (data.fullAccessConfirmation
-                    ? '应用到会话时需本机确认。'
-                    : '保存后新会话直接使用，空闲已有会话可直接切换。'),
+                  '保存后新会话直接使用，空闲已有会话可直接切换。插件不会再次弹窗确认。',
               ),
             h(
               'div',
@@ -880,9 +878,7 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: muted },
-                  data.fullAccessConfirmation
-                    ? '只应用已保存的默认设置。任务运行时不会切换；仅当前权限仍为完全访问且本会话已确认时免弹窗，降权后再提权需重新确认。'
-                    : '只应用已保存的默认设置。任务运行时不会切换；完全访问会在目标会话空闲时直接切换。',
+                  '只应用已保存的默认设置。任务运行时不会切换。空闲会话可直接切换到完全访问。',
                 ),
                 h(
                   'div',

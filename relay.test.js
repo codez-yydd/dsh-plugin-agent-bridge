@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { relay, confirmFull } from './host.js'
+import { relay } from './host.js'
 import { validate } from './tools.js'
 
 function setup(t) {
@@ -141,14 +141,8 @@ function setup(t) {
       },
     },
   }
-  function start(
-    preset = {},
-    confirm = async () => {
-      throw Error('Denied')
-    },
-    options = {},
-  ) {
-    const handle = relay(ctx, cwd, confirm, () => preset, options)
+  function start(preset = {}, options = {}) {
+    const handle = relay(ctx, cwd, () => preset, options)
     return async (method, args = {}) => handle({ name: 'dsh_' + method, args })
   }
   return { start, call: start(), feature: { cwd, feature: 'sample' }, stats }
@@ -178,15 +172,9 @@ test('Unsupported effort fails before creating a session', async (t) => {
   )
   assert.equal(stats.creates, 0)
 })
-test('Full access denial, read-only and model selection', async (t) => {
-  const { start, feature } = setup(t)
-  const call = start({}, undefined, { platform: 'darwin' })
+test('Read-only and model selection', async (t) => {
+  const { call, feature } = setup(t)
   const { sessionId } = await call('open', feature)
-  await assert.rejects(
-    call('configure', { sessionId, permission: 'danger-full-access' }),
-    /Denied/,
-  )
-  assert.equal((await call('open', feature)).permission, 'workspace-write')
   const r = await call('configure', {
     sessionId,
     permission: 'read-only',
@@ -243,79 +231,71 @@ test('Saved settings apply to new features only. Explicit settings win.', async 
   assert.equal(c.permission, 'workspace-write')
   assert.equal(c.reasoningEffort, 'high')
 })
-test('macOS full access in saved defaults still prompts for each new session', async (t) => {
-  const { start, feature } = setup(t)
-  const open = start(
-    { permission: 'danger-full-access' },
-    undefined,
-    { platform: 'darwin' },
-  )
-  await assert.rejects(open('open', feature), /Denied/)
-  assert.equal((await open('open', feature)).ready, false)
-})
-test('Windows applies all three presets directly, including full access without fullConfirmed', async (t) => {
-  const { start, feature, stats } = setup(t)
-  let confirmations = 0
-  const win = start(
-    { permission: 'danger-full-access' },
-    async () => {
-      confirmations++
-      throw Error('must not ask on Windows')
-    },
-    { platform: 'win32' },
-  )
-  const created = await win('open', feature)
-  assert.equal(created.permission, 'danger-full-access')
-  assert.equal(created.ready, true)
-  assert.equal(confirmations, 0)
-  const { sessionId } = created
-  assert.equal(savedRow(feature, sessionId).fullConfirmed, undefined)
-  assert.equal(
-    (await win('configure', { sessionId, permission: 'read-only' })).permission,
-    'read-only',
-  )
-  assert.equal(
-    (
-      await win('configure', {
-        sessionId,
-        permission: 'workspace-write',
+for (const platform of ['darwin', 'win32'])
+  test(
+    platform +
+      ' applies full access without a plugin dialog for defaults and explicit changes',
+    async (t) => {
+      const { start, feature, stats } = setup(t)
+      const direct = start({ permission: 'danger-full-access' }, { platform })
+      const created = await direct('open', feature)
+      assert.equal(created.permission, 'danger-full-access')
+      assert.equal(created.ready, true)
+      const { sessionId } = created
+      assert.equal(savedRow(feature, sessionId).fullConfirmed, undefined)
+      assert.equal(
+        (await direct('configure', { sessionId, permission: 'read-only' }))
+          .permission,
+        'read-only',
+      )
+      assert.equal(
+        (
+          await direct('configure', {
+            sessionId,
+            permission: 'workspace-write',
+          })
+        ).permission,
+        'workspace-write',
+      )
+      assert.equal(
+        (await direct('configure', { sessionId, useDefaults: true }))
+          .permission,
+        'danger-full-access',
+      )
+      const explicit = await direct('open', {
+        ...feature,
+        feature: 'explicit',
+        permission: 'read-only',
       })
-    ).permission,
-    'workspace-write',
-  )
-  assert.equal(
-    (await win('configure', { sessionId, useDefaults: true })).permission,
-    'danger-full-access',
-  )
-  const explicit = await win('open', {
-    ...feature,
-    feature: 'explicit',
-    permission: 'read-only',
-  })
-  assert.equal(explicit.permission, 'read-only')
-  assert.equal(
-    (
-      await win('configure', {
-        sessionId: explicit.sessionId,
+      assert.equal(explicit.permission, 'read-only')
+      assert.equal(
+        (
+          await direct('configure', {
+            sessionId: explicit.sessionId,
+            permission: 'danger-full-access',
+          })
+        ).permission,
+        'danger-full-access',
+      )
+      const explicitFull = await direct('open', {
+        ...feature,
+        feature: 'explicit-full',
         permission: 'danger-full-access',
       })
-    ).permission,
-    'danger-full-access',
+      assert.equal(explicitFull.permission, 'danger-full-access')
+      assert.equal(
+        (
+          await direct('send', {
+            sessionId,
+            requestId: 'direct-full',
+            text: 'hello',
+          })
+        ).accepted,
+        true,
+      )
+      assert.equal(stats.prompts, 1)
+    },
   )
-  const explicitFull = await win('open', {
-    ...feature,
-    feature: 'explicit-full',
-    permission: 'danger-full-access',
-  })
-  assert.equal(explicitFull.permission, 'danger-full-access')
-  assert.equal(
-    (await win('send', { sessionId, requestId: 'win-full', text: 'hello' }))
-      .accepted,
-    true,
-  )
-  assert.equal(stats.prompts, 1)
-  assert.equal(confirmations, 0)
-})
 test('Unregistered project creates one named workspace before creating sessions', async (t) => {
   const { call, feature, stats } = setup(t)
   const cwd = realpathSync(feature.cwd)
@@ -434,18 +414,6 @@ test('Catalog and explicit apply use saved defaults without changing a busy sess
     /explicit/,
   )
 })
-test('Retrying incomplete setup does not bypass full access confirmation', async (t) => {
-  const { start, feature } = setup(t)
-  const call = start(
-    { permission: 'danger-full-access' },
-    undefined,
-    { platform: 'darwin' },
-  )
-  await assert.rejects(call('open', feature), /Denied/)
-  const [{ sessionId }] = await call('list')
-  await assert.rejects(call('configure', { sessionId }), /Denied/)
-  assert.equal((await call('open', feature)).ready, false)
-})
 test('Catalog exposes DSH preset values, not platform guesses or display names', async (t) => {
   const { call } = setup(t)
   const catalog = await call('catalog')
@@ -460,129 +428,16 @@ test('Catalog exposes DSH preset values, not platform guesses or display names',
   )
   assert.equal(catalog.permissionOptions[1].label, '完全访问')
 })
-test('Full access applies to new and existing sessions, while downgrade revokes confirmation', async (t) => {
-  const { start, call, feature } = setup(t)
-  const { sessionId } = await call('open', feature)
-  const confirmed = []
-  const openFull = start(
-    { permission: 'danger-full-access' },
-    async (row) => {
-      confirmed.push(row)
-    },
-    { platform: 'darwin' },
-  )
-  const applied = await openFull('configure', {
-    sessionId,
-    useDefaults: true,
-  })
-  assert.equal(applied.permission, 'danger-full-access')
-  assert.equal(confirmed.length, 1)
-  assert.equal(confirmed[0].sessionId, sessionId)
-  assert.equal(confirmed[0].cwd, realpathSync(feature.cwd))
-  assert.equal(confirmed[0].feature, feature.feature)
-  await openFull('configure', { sessionId, useDefaults: true })
-  assert.equal(confirmed.length, 1)
-  const created = await openFull('open', { ...feature, feature: 'second' })
-  assert.equal(created.permission, 'danger-full-access')
-  assert.equal(confirmed.length, 2)
-  const downgraded = await openFull('configure', {
-    sessionId,
-    permission: 'workspace-write',
-  })
-  assert.equal(downgraded.permission, 'workspace-write')
-  assert.equal(savedRow(feature, sessionId).fullConfirmed, false)
-  const again = await openFull('configure', {
-    sessionId,
-    permission: 'danger-full-access',
-  })
-  assert.equal(again.permission, 'danger-full-access')
-  assert.equal(confirmed.length, 3)
-  assert.equal(savedRow(feature, sessionId).fullConfirmed, true)
-})
-test('A denied full-access confirmation is not remembered', async (t) => {
-  const { start, feature } = setup(t)
-  let attempts = 0
-  const confirm = async () => {
-    attempts++
-    if (attempts === 1) throw Error('Denied')
-  }
-  const call = start(
-    { permission: 'danger-full-access' },
-    confirm,
-    { platform: 'darwin' },
-  )
-  await assert.rejects(call('open', feature), /Denied/)
-  const [{ sessionId }] = await call('list')
-  const result = await call('configure', {
-    sessionId,
-    permission: 'danger-full-access',
-  })
-  assert.equal(result.permission, 'danger-full-access')
-  assert.equal(attempts, 2)
-})
-test('A saved confirmation does not skip the prompt after an observed downgrade', async (t) => {
-  const { start, call, feature } = setup(t)
-  const { sessionId } = await call('open', feature)
-  const file = join(feature.cwd, 'features.json')
-  const rows = JSON.parse(readFileSync(file, 'utf8'))
-  rows.find((row) => row.sessionId === sessionId).fullConfirmed = true
-  writeFileSync(file, JSON.stringify(rows))
-  let attempts = 0
-  const openFull = start(
-    {},
-    async () => {
-      attempts++
-    },
-    { platform: 'darwin' },
-  )
-  const result = await openFull('configure', {
-    sessionId,
-    permission: 'danger-full-access',
-  })
-  assert.equal(result.permission, 'danger-full-access')
-  assert.equal(attempts, 1)
-})
-test('Work starting during confirmation fails closed and requires a fresh confirmation', async (t) => {
+test('Full access is blocked on busy sessions and verified before use', async (t) => {
   const { start, call, feature, stats } = setup(t)
   const { sessionId } = await call('open', feature)
-  let attempts = 0
-  const openFull = start(
-    {},
-    async () => {
-      attempts++
-      if (attempts === 1) stats.busy = true
-    },
-    { platform: 'darwin' },
-  )
+  const openFull = start({}, { platform: 'darwin' })
+  stats.busy = true
   await assert.rejects(
-    openFull('configure', {
-      sessionId,
-      permission: 'danger-full-access',
-    }),
+    openFull('configure', { sessionId, permission: 'danger-full-access' }),
     /busy/,
   )
-  assert.equal(attempts, 1)
-  assert.equal(savedRow(feature, sessionId).fullConfirmed ?? false, false)
   stats.busy = false
-  const result = await openFull('configure', {
-    sessionId,
-    permission: 'danger-full-access',
-  })
-  assert.equal(result.permission, 'danger-full-access')
-  assert.equal(attempts, 2)
-  assert.equal(savedRow(feature, sessionId).fullConfirmed, true)
-})
-test('Full access confirmation is recorded only after setting and verification succeed', async (t) => {
-  const { start, call, feature, stats } = setup(t)
-  const { sessionId } = await call('open', feature)
-  let attempts = 0
-  const openFull = start(
-    {},
-    async () => {
-      attempts++
-    },
-    { platform: 'darwin' },
-  )
   stats.failSetPreset = true
   await assert.rejects(
     openFull('configure', {
@@ -591,7 +446,6 @@ test('Full access confirmation is recorded only after setting and verification s
     }),
     /Set failed/,
   )
-  assert.equal(attempts, 1)
   assert.equal(savedRow(feature, sessionId).fullConfirmed ?? false, false)
   stats.verifyAs = 'workspace-write'
   await assert.rejects(
@@ -601,7 +455,6 @@ test('Full access confirmation is recorded only after setting and verification s
     }),
     /settings mismatch/,
   )
-  assert.equal(attempts, 2)
   assert.equal(savedRow(feature, sessionId).fullConfirmed ?? false, false)
   stats.verifyAs = null
   const result = await openFull('configure', {
@@ -609,8 +462,7 @@ test('Full access confirmation is recorded only after setting and verification s
     permission: 'danger-full-access',
   })
   assert.equal(result.permission, 'danger-full-access')
-  assert.equal(attempts, 3)
-  assert.equal(savedRow(feature, sessionId).fullConfirmed, true)
+  assert.equal(savedRow(feature, sessionId).ready, true)
 })
 test('Steer, queue and duplicate receipts keep their distinct delivery meaning', async (t) => {
   const { call, feature, stats } = setup(t)
@@ -720,9 +572,7 @@ test('Interrupt cancels active work, preserves queued work and persists requestI
   stats.queue = [{ placement: 'queued', id: 'older' }]
   let receiptAtCancel
   stats.onCancel = () => {
-    receiptAtCancel = Object.values(
-      savedRow(feature, sessionId).requests,
-    )[0]
+    receiptAtCancel = Object.values(savedRow(feature, sessionId).requests)[0]
   }
   const result = await call('send', {
     sessionId,
@@ -743,11 +593,7 @@ test('Interrupt cancels active work, preserves queued work and persists requestI
 })
 test('Interrupt timeout is explicit and a duplicate ID never cancels or sends again', async (t) => {
   const { start, feature, stats } = setup(t)
-  const call = start(
-    {},
-    undefined,
-    { platform: 'win32', interruptTimeoutMs: 15 },
-  )
+  const call = start({}, { platform: 'win32', interruptTimeoutMs: 15 })
   const { sessionId } = await call('open', feature)
   stats.busy = true
   stats.cancelKeepsRunning = true
@@ -862,27 +708,28 @@ test('Wait reports queued and steering work instead of implying completion', asy
   assert.equal(result.lastEvent, 'assistant/message')
   assert.equal(result.completed, undefined)
 })
-test('Native confirmation remains macOS-only with default cancel', async () => {
-  const row = { sessionId: 'session-1', cwd: '/tmp/project', feature: 'demo' }
-  let windowsCalled = false
-  await assert.rejects(
-    confirmFull(row, {
-      platform: 'win32',
-      runFile: async () => {
-        windowsCalled = true
-      },
-    }),
-    /only used on macOS/,
+test('Older fullConfirmed flags do not block direct mode after upgrade', async (t) => {
+  const { feature, call, start } = setup(t)
+  const { sessionId } = await call('open', feature)
+  const file = join(feature.cwd, 'features.json')
+  const rows = JSON.parse(readFileSync(file, 'utf8'))
+  rows[0].fullConfirmed = false
+  writeFileSync(file, JSON.stringify(rows))
+  const mac = start(
+    { permission: 'danger-full-access' },
+    { platform: 'darwin' },
   )
-  assert.equal(windowsCalled, false)
-  let mac
-  await confirmFull(row, {
-    platform: 'darwin',
-    runFile: async (file, args) => {
-      mac = { file, args }
-    },
-  })
-  assert.equal(mac.file, '/usr/bin/osascript')
-  assert.match(mac.args[1], /default button 1 cancel button 1/)
-  assert.match(mac.args[1], /giving up after 35/)
+  const result = await mac('configure', { sessionId, useDefaults: true })
+  assert.equal(result.permission, 'danger-full-access')
+  assert.equal(savedRow(feature, sessionId).fullConfirmed, undefined)
+})
+test('Unsupported platforms cannot grant full access', async (t) => {
+  const { feature, start } = setup(t)
+  await assert.rejects(
+    start({ permission: 'danger-full-access' }, { platform: 'linux' })(
+      'open',
+      feature,
+    ),
+    /unsupported/,
+  )
 })

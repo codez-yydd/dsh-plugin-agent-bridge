@@ -77,7 +77,7 @@ test('Settings update actions use the server-fixed source and honor confirmation
     listBundles: async () => [
       {
         name: PACKAGE_NAME,
-        version: '0.2.6',
+        version: '0.2.7',
         source: OFFICIAL_SOURCE,
         installed: true,
         availability: 'profile',
@@ -88,7 +88,7 @@ test('Settings update actions use the server-fixed source and honor confirmation
       return {
         changed: true,
         application: 'restart-required',
-        version: '0.2.7',
+        version: '0.2.8',
       }
     },
     updateBundle: async (...args) => {
@@ -104,7 +104,7 @@ test('Settings update actions use the server-fixed source and honor confirmation
         ok: true,
         json: async () => ({
           name: PACKAGE_NAME,
-          version: '0.2.7',
+          version: '0.2.8',
           repository: {
             url: 'git+https://github.com/codez-yydd/dsh-plugin-agent-bridge.git',
           },
@@ -150,14 +150,14 @@ test('Settings update actions use the server-fixed source and honor confirmation
   })
   assert.equal(checkResponse.status, 200)
   const checked = await checkResponse.json()
-  assert.equal(checked.currentVersion, '0.2.6')
-  assert.equal(checked.latestVersion, '0.2.7')
+  assert.equal(checked.currentVersion, '0.2.7')
+  assert.equal(checked.latestVersion, '0.2.8')
   assert.equal(checked.available, true)
   assert.equal(checked.canUpdate, true)
   assert.equal(checked.sha, sha)
   const installResponse = await post({
     action: 'updateInstall',
-    version: '0.2.7',
+    version: '0.2.8',
     sha,
     spec: 'github:other/repository',
   })

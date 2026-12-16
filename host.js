@@ -7,8 +7,6 @@ import {
   statSync,
 } from 'node:fs'
 import { basename, isAbsolute, join } from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
 import { home, serve } from './socket.js'
 import { validate } from './tools.js'
@@ -26,37 +24,6 @@ export const inject = [
 const full = 'danger-full-access'
 const workspace = 'workspace-write'
 const digest = (s) => createHash('sha256').update(s).digest('hex')
-const execFileAsync = promisify(execFile)
-
-const macConfirmScript =
-  'on run argv\ndisplay dialog (item 1 of argv) with title "dsh-plugin-agent-bridge" buttons {"取消", "允许完全访问"} default button 1 cancel button 1 with icon caution giving up after 35\nif gave up of result then error number -128\nend run'
-
-export async function confirmFull(
-  row,
-  { platform = process.platform, runFile = execFileAsync } = {},
-) {
-  if (platform !== 'darwin')
-    throw Error('Full access confirmation is only used on macOS')
-  try {
-    await runFile(
-      '/usr/bin/osascript',
-      [
-        '-e',
-        macConfirmScript,
-        '--',
-        [
-          '完全访问将关闭 DSH 的常规执行审批，允许访问工作区之外的文件，持续至切换权限。',
-          row.sessionId,
-          row.cwd,
-          row.feature,
-        ].join('\n'),
-      ],
-      { timeout: 38000 },
-    )
-  } catch {
-    throw Error('Full access not confirmed')
-  }
-}
 
 export function choose(catalog, args, current) {
   const provider = args.provider ?? current?.provider
@@ -83,13 +50,12 @@ export function choose(catalog, args, current) {
 export function relay(
   ctx,
   dir,
-  confirm = confirmFull,
   readDefaults = defaults,
   { platform = process.platform, interruptTimeoutMs = 8000 } = {},
 ) {
   const sessions = ctx.sessionController,
     permissions = ctx.permissionPresets
-  const skipFullConfirmation = platform === 'win32'
+  const directFullAccess = platform === 'win32' || platform === 'darwin'
   const file = join(dir, 'features.json')
   let rows = []
   try {
@@ -127,8 +93,7 @@ export function relay(
     const deadline = Date.now() + interruptTimeoutMs
     for (;;) {
       const state = await sessions.state({ sessionId }, signal())
-      if (state.pendingInput?.length)
-        return { state, reason: 'input-required' }
+      if (state.pendingInput?.length) return { state, reason: 'input-required' }
       if (!state.running) return { state, reason: 'idle' }
       const remaining = deadline - Date.now()
       if (remaining <= 0) return { state, reason: 'timeout' }
@@ -143,30 +108,15 @@ export function relay(
     const target = args.permission
     if (target && !permissionValues(permissions).includes(target))
       throw Error('Preset unavailable')
-    if (!skipFullConfirmation) {
-      const currentPermission = settings(agent).permission
-      // An observed downgrade withdraws the earlier authorization. The record
-      // may only suppress a prompt while the live session is still full access.
-      if (row.fullConfirmed && currentPermission !== full) {
-        row.fullConfirmed = false
-        save()
-      }
-      if (
-        target === full &&
-        !(row.fullConfirmed && currentPermission === full)
-      ) {
-        await confirm(row)
-        // A modal confirmation can take long enough for work to start. Grant
-        // only from a fresh idle state, and never persist confirmation early.
-        await idle(row.sessionId)
-      }
-    }
+    if (target === full && !directFullAccess)
+      throw Error('Full access is unsupported on this platform')
     if (target || selection) {
       row.ready = false
       save()
     }
     if (selection) {
       await ctx.llm.resolveCallConfig(selection)
+      await idle(row.sessionId)
       agent.model.select(selection) // Keep the global desktop default untouched.
     }
     if (target) {
@@ -178,19 +128,11 @@ export function relay(
       Object.entries(selection ?? {}).some(([k, v]) => actual[k] !== v)
     )
       throw Error('DSH settings mismatch. Check desktop before sending.')
-    const previousConfirmed = row.fullConfirmed
-    if (skipFullConfirmation) delete row.fullConfirmed
-    else if (target) row.fullConfirmed = target === full
+    delete row.fullConfirmed
     row.ready = true
     try {
       save()
     } catch (e) {
-      if (skipFullConfirmation) {
-        if (previousConfirmed !== undefined)
-          row.fullConfirmed = previousConfirmed
-      } else if (!target || target === full) {
-        row.fullConfirmed = previousConfirmed
-      }
       row.ready = false
       throw e
     }
@@ -433,8 +375,7 @@ export function relay(
     }
     if (!row.ready) throw Error('Configure this session first')
     const actual = settings(agent)
-    const fullAllowed =
-      actual.permission === full && (skipFullConfirmation || row.fullConfirmed)
+    const fullAllowed = actual.permission === full && directFullAccess
     if (
       actual.permission !== 'read-only' &&
       actual.permission !== workspace &&
@@ -445,7 +386,9 @@ export function relay(
     const pending = state.pendingInput?.length ?? 0
     if (legacyMode) {
       if (state.running || state.queue?.length || pending)
-        throw Error('Session busy. 会话正在运行或等待输入，请在任务结束后重试。')
+        throw Error(
+          'Session busy. 会话正在运行或等待输入，请在任务结束后重试。',
+        )
     } else {
       if (pending)
         throw Error(
@@ -508,9 +451,7 @@ export function relay(
       accepted: true,
       mode,
       afterSeq,
-      ...(interrupt
-        ? { cancelled: row.requests[key].cancelled === true }
-        : {}),
+      ...(interrupt ? { cancelled: row.requests[key].cancelled === true } : {}),
       ...actual,
     }
   }
