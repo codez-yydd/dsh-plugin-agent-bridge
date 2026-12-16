@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { home, call } from './socket.js'
+import { permissionValues } from './permissions.js'
 
 const run = promisify(execFile)
 const id = 'dsh-agent-bridge'
@@ -105,6 +106,24 @@ export function defaults() {
     throw e
   }
 }
+
+// Saving defaults never elevates a session. Validate the permission against
+// the presets DSH actually exposes on this host instead of a platform list.
+export async function resolveDefaults(settings, ctx, choose) {
+  const { provider, model, reasoningEffort, permission } = settings ?? {}
+  if (!permissionValues(ctx.permissionPresets).includes(permission))
+    throw Error('权限无效')
+  const selected = { permission }
+  if (provider || model) {
+    const c = await ctx.modelController.catalog()
+    Object.assign(
+      selected,
+      choose(c, { provider, model, reasoningEffort }, c.default),
+    )
+  }
+  return selected
+}
+
 async function client(kind, action = 'status') {
   if (kind === 'claude' && hasDesktop()) return desktopClient(command, action)
   const codex = kind === 'codex'
@@ -195,7 +214,8 @@ export function setup(ctx, choose) {
               online: true,
               config,
               defaults: defaults(),
-              version: '0.2.4',
+              fullAccessConfirmation: !windows,
+              version: '0.2.5',
             })
           }
           if (busy) throw Error('正在处理，请稍后重试')
@@ -209,23 +229,7 @@ export function setup(ctx, choose) {
               return Response.json({ ok: true, applied })
             }
             if (action === 'save') {
-              const { provider, model, reasoningEffort, permission } = settings
-              if (
-                ![
-                  'read-only',
-                  'workspace-write',
-                  ...(windows ? [] : ['danger-full-access']),
-                ].includes(permission)
-              )
-                throw Error('权限无效')
-              const selected = { permission }
-              if (provider || model) {
-                const c = await ctx.modelController.catalog()
-                Object.assign(
-                  selected,
-                  choose(c, { provider, model, reasoningEffort }, c.default),
-                )
-              }
+              const selected = await resolveDefaults(settings, ctx, choose)
               writeFileSync(file + '.tmp', JSON.stringify(selected), {
                 mode: 0o600,
               })

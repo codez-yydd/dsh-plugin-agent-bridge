@@ -13,8 +13,10 @@
 
 Claude Desktop 无需另装 CLI。插件写入 ~/.claude.json，与默认 Claude Code CLI 共用这一项。普通聊天模式未验证。
 
-新会话按项目真实目录归入已注册的 DSH 工作区。默认使用面板保存的配置。旧会话可在空闲后从「已有会话」中选中并点击「应用已保存设置」。完全访问仅在 macOS 上提供，需本机确认。
+新会话按项目真实目录归入已注册的 DSH 工作区；未注册目录会自动创建同名工作区，已有未分组 Bridge 会话也会补归属。默认使用面板保存的配置。旧会话可在空闲后从「已有会话」中选中并点击「应用已保存设置」。面板权限按 DSH 实际预设列出。Windows 上保存的完全访问默认用于新会话，Codex/Claude 明确指定的权限直接应用到新会话或空闲已有会话，不弹插件确认。macOS 保留本机原生确认：仅当前权限仍为完全访问且本会话已确认时免弹窗，降权后再提权须重新确认。工具不会自动修改正在运行的会话权限。
 
-**更新**　等任务结束后更新插件，再完全退出并重开 DSH（Windows 请从托盘退出，macOS 按 ⌘Q）。核对设置面板版本，随后新开客户端会话刷新工具说明。[升级步骤](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md#升级)
+审查者可在任务运行中用 `dsh_send` 追加指令：`mode:"steer"` 实时引导下一步，`mode:"queue"` 追加后续回合，都不会中止当前任务。仅当用户明确要求立即停止当前工作时用 `mode:"interrupt"`：它会打断当前回合但保留 DSH 已有排队任务，待停止后再发送新消息，超时明确返回。`accepted` 只表示 DSH 已接收，不代表已完成；用返回的 `afterSeq` 调用 `dsh_wait`，并按 `queued`、`steering` 和最终回答核对结果。
 
-适配 macOS 和 Windows。macOS 使用 DSH 0.3.0-rc.2 验证，Windows 已测试本地通信和配置读写，桌面端完整流程待验证。接入会写入用户级 MCP 配置。卸载前请先在面板断开客户端。[使用说明与权限](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md)
+**更新**　等任务结束后更新插件，再完全退出并重开 DSH（Windows 请从托盘退出，macOS 按 ⌘Q）。核对设置面板版本应为 **0.2.5**，随后新开客户端会话刷新工具说明。[升级步骤](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md#升级)
+
+适配 macOS 和 Windows。macOS 使用 DSH 0.3.0-rc.2 验证。Windows 已实现命名管道、完全访问预设直接应用、工作区自动修复与配置读写，并有 Node 回归测试；Windows 的桌面端完整交互仍需在交互式桌面实机确认。接入会写入用户级 MCP 配置。卸载前请先在面板断开客户端。[使用说明与权限](https://github.com/codez-yydd/dsh-plugin-agent-bridge/blob/main/USAGE.md)

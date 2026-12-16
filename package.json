@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-agent-bridge",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "dsh-plugin-agent-bridge · 从 Codex 和 Claude Desktop 的 Code 模式向 DSH 桌面会话派发任务",
   "repository": {
     "type": "git",
@@ -39,6 +39,7 @@
     "host.js",
     "icon.svg",
     "mcp.js",
+    "permissions.js",
     "setup.js",
     "socket.js",
     "tools.js",
